@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
@@ -13,14 +14,18 @@ if not os.getenv("GEMINI_API_KEY"):
     raise SystemExit("GEMINI_API_KEY not found. Check your .env file.")
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+MAX_PDF_MB = 20
 
 _client = genai.Client()
 _history = []              # the whole conversation, kept by us
 _mode = DEFAULT_MODE
 _mood = None               # a name from MOODS, or None
 _auto = False              # True = pick the mood by time of day
+_pdf_file = None           # the uploaded PDF (Google's copy)
+_pdf_name = None
 
 
+# ---------- modes ----------
 def set_mode(name: str) -> bool:
     global _mode
     if name not in MODES:
@@ -33,6 +38,7 @@ def get_mode() -> str:
     return _mode
 
 
+# ---------- moods ----------
 def set_mood(name: str) -> bool:
     global _mood, _auto
     if name == "off":
@@ -58,12 +64,70 @@ def get_mood():
     return f"{m} (auto)" if _auto else m
 
 
+# ---------- PDF ----------
+def get_pdf_name():
+    return _pdf_name
+
+
+def clear_pdf() -> bool:
+    global _pdf_file, _pdf_name
+    had = _pdf_file is not None
+    if had:
+        try:
+            _client.files.delete(name=_pdf_file.name)
+        except Exception:
+            pass
+    _pdf_file, _pdf_name = None, None
+    return had
+
+
+def load_pdf(path_text: str) -> str:
+    """Upload a PDF and attach it to the conversation. Returns a message to show."""
+    global _pdf_file, _pdf_name
+    p = Path(path_text.strip().strip('"').strip("'"))
+    if not p.is_file():
+        return "I can't find that file. Check the path."
+    if p.suffix.lower() != ".pdf":
+        return "That's not a PDF file."
+    size_mb = p.stat().st_size / (1024 * 1024)
+    if size_mb > MAX_PDF_MB:
+        return f"That PDF is {size_mb:.1f} MB. Please use one under {MAX_PDF_MB} MB."
+    try:
+        f = _client.files.upload(file=str(p))
+        while f.state and f.state.name == "PROCESSING":
+            time.sleep(1)
+            f = _client.files.get(name=f.name)
+        if f.state and f.state.name == "FAILED":
+            return "Google couldn't process that PDF."
+    except Exception as e:
+        return f"Upload failed: {e}"
+    clear_pdf()  # remove any older PDF first
+    _pdf_file, _pdf_name = f, p.name
+    set_mode("teacher")
+    return f"Loaded {p.name} ({size_mb:.1f} MB). Switched to teacher mode."
+
+
+# ---------- the brain ----------
 def _system_prompt() -> str:
     text = MODES[_mode]
     mood = _current_mood()
     if mood:
         text += f"\n\nMood layer: {MOODS[mood]}\n{RULES}\nThe mode rules always come first."
+    if _pdf_file:
+        text += (
+            "\n\nA document is attached. Base your answers on it. "
+            "If the answer is not in the document, start with: That's not in the document."
+        )
     return text
+
+
+def _contents():
+    contents = list(_history)
+    if _pdf_file:
+        pdf_part = types.Part.from_uri(file_uri=_pdf_file.uri, mime_type=_pdf_file.mime_type)
+        last = contents[-1]
+        contents[-1] = types.Content(role="user", parts=[pdf_part] + list(last.parts))
+    return contents
 
 
 def get_reply(user_text: str) -> str:
@@ -71,7 +135,7 @@ def get_reply(user_text: str) -> str:
     try:
         response = _client.models.generate_content(
             model=MODEL,
-            contents=_history,
+            contents=_contents(),
             config=types.GenerateContentConfig(system_instruction=_system_prompt()),
         )
         reply = response.text or ""
