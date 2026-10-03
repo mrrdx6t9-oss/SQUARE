@@ -1,21 +1,33 @@
-from llm import get_reply, set_mode, get_mode
+from llm import get_reply, set_mode, get_mode, set_mood, get_mood
 
-HELP = "Commands: /friendly  /teacher  /pa  /opponent   (type quit to exit)"
+HELP = (
+    "Modes: /friendly  /teacher  /pa  /opponent\n"
+    "Moods: /mood playful | chill | sleepy | hyper | caring | auto | off\n"
+    "Type quit to exit."
+)
 
 print("Assistant is ready.")
 print(HELP + "\n")
 
 while True:
-    user_text = input(f"You [{get_mode()}]: ").strip()
+    mood = get_mood()
+    label = f"{get_mode()} | {mood}" if mood else get_mode()
+    user_text = input(f"You [{label}]: ").strip()
     if not user_text:
         continue
     if user_text.lower() in ("quit", "exit"):
         print("Bye!")
         break
     if user_text.startswith("/"):
-        name = user_text[1:].lower()
-        if set_mode(name):
-            print(f"Mode changed to {name}.\n")
+        parts = user_text[1:].lower().split()
+        if parts and parts[0] == "mood":
+            arg = parts[1] if len(parts) > 1 else ""
+            if set_mood(arg):
+                print(f"Mood updated: {get_mood() or 'off'}.\n")
+            else:
+                print(HELP + "\n")
+        elif parts and set_mode(parts[0]):
+            print(f"Mode changed to {parts[0]}.\n")
         else:
             print(HELP + "\n")
         continue
