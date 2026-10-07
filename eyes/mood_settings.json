@@ -1,0 +1,17 @@
+{
+  "check_per_second": 2,
+  "average_seconds": 6,
+  "hold_seconds": 4,
+  "min_samples": 4,
+  "min_group_probability": 0.5,
+  "groups": {
+    "positive": ["happy", "surprise"],
+    "neutral": ["neutral"],
+    "negative": ["angry", "sad", "fear", "disgust"]
+  },
+  "group_to_mood": {
+    "positive": "playful",
+    "neutral": "chill",
+    "negative": "caring"
+  }
+}

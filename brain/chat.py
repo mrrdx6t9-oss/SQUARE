@@ -1,13 +1,50 @@
+import sys
+from pathlib import Path
+
 from llm import (get_reply, set_mode, get_mode, set_mood, get_mood,
-                 load_pdf, clear_pdf, get_pdf_name)
+                 load_pdf, clear_pdf, get_pdf_name, set_face_source, follow_face)
 from teacher_prompts import PROMPTS
+
+# lets the brain find the eyes folder (only used when you type /eyes on)
+sys.path.append(str(Path(__file__).resolve().parent.parent / "eyes"))
 
 HELP = (
     "Modes: /friendly  /teacher  /pa  /opponent\n"
     "Moods: /mood playful | chill | sleepy | hyper | caring | auto | off\n"
+    "Eyes:  /eyes on | off | status    /mood face (follow the camera)\n"
     "PDF:   /pdf <path>   /pdf off   /summary   /terms   /quiz\n"
     "Type quit to exit."
 )
+
+engine = None
+
+
+def eyes_on():
+    global engine
+    if engine is not None and engine.is_running():
+        return "Eyes are already on."
+    try:
+        if engine is None:
+            from mood_engine import MoodEngine
+            engine = MoodEngine()
+    except (Exception, SystemExit) as e:
+        return f"Couldn't start the eyes: {e}"
+    ok, msg = engine.start()
+    if ok:
+        set_face_source(engine.get_mood)
+        follow_face(True)
+        msg += ("\nPrivacy: I only keep a mood label. No photos or video are saved. "
+                "Type /eyes off to stop.")
+    return msg
+
+
+def eyes_off():
+    follow_face(False)
+    if engine is not None and engine.is_running():
+        engine.stop()
+        return "Eyes off. Camera released."
+    return "Eyes were not on."
+
 
 print("Assistant is ready.")
 print(HELP + "\n")
@@ -19,6 +56,8 @@ try:
             parts.append(get_mood())
         if get_pdf_name():
             parts.append("pdf")
+        if engine is not None and engine.is_running():
+            parts.append("eye")
         user_text = input(f"You [{' | '.join(parts)}]: ").strip()
 
         if not user_text:
@@ -29,19 +68,34 @@ try:
 
         if user_text.startswith("/"):
             cmd, _, arg = user_text[1:].partition(" ")
-            cmd, arg = cmd.lower(), arg.strip()
+            cmd, arg = cmd.lower(), arg.strip().lower()
 
             if cmd == "mood":
-                if set_mood(arg.lower()):
+                if arg == "face":
+                    if engine is not None and engine.is_running():
+                        follow_face(True)
+                        print("Mood now follows the camera.\n")
+                    else:
+                        print("Turn the eyes on first: /eyes on\n")
+                elif set_mood(arg):
                     print(f"Mood updated: {get_mood() or 'off'}.\n")
                 else:
                     print(HELP + "\n")
+            elif cmd == "eyes":
+                if arg == "on":
+                    print(eyes_on() + "\n")
+                elif arg == "off":
+                    print(eyes_off() + "\n")
+                elif arg == "status":
+                    print((engine.status() if engine else "Eyes are off.") + "\n")
+                else:
+                    print(HELP + "\n")
             elif cmd == "pdf":
-                if arg.lower() == "off":
+                if arg == "off":
                     print("PDF removed.\n" if clear_pdf() else "No PDF was loaded.\n")
                 elif arg:
                     print("Uploading, please wait...")
-                    print(load_pdf(arg) + "\n")
+                    print(load_pdf(user_text[1:].partition(" ")[2].strip()) + "\n")
                 else:
                     name = get_pdf_name()
                     print(f"Loaded: {name}\n" if name else "No PDF loaded. Use /pdf <path>\n")
@@ -57,5 +111,9 @@ try:
             continue
 
         print("AI:", get_reply(user_text), "\n")
+except (KeyboardInterrupt, EOFError):
+    print("\nBye!")
 finally:
-    clear_pdf()  # deletes the uploaded copy when you leave
+    if engine is not None:
+        engine.stop()  # always release the camera
+    clear_pdf()        # deletes the uploaded PDF copy when you leave

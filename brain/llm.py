@@ -21,6 +21,8 @@ _history = []              # the whole conversation, kept by us
 _mode = DEFAULT_MODE
 _mood = None               # a name from MOODS, or None
 _auto = False              # True = pick the mood by time of day
+_face = False              # True = the mood follows the camera
+_face_source = None        # function that returns the camera's mood name, or None
 _pdf_file = None           # the uploaded PDF (Google's copy)
 _pdf_name = None
 
@@ -40,25 +42,43 @@ def get_mode() -> str:
 
 # ---------- moods ----------
 def set_mood(name: str) -> bool:
-    global _mood, _auto
+    """A typed mood always wins over the camera."""
+    global _mood, _auto, _face
     if name == "off":
-        _mood, _auto = None, False
+        _mood, _auto, _face = None, False, False
         return True
     if name == "auto":
-        _mood, _auto = None, True
+        _mood, _auto, _face = None, True, False
         return True
     if name in MOODS:
-        _mood, _auto = name, False
+        _mood, _auto, _face = name, False, False
         return True
     return False
 
 
+def set_face_source(fn):
+    global _face_source
+    _face_source = fn
+
+
+def follow_face(on: bool):
+    global _mood, _auto, _face
+    _face = on
+    if on:
+        _mood, _auto = None, False
+
+
 def _current_mood():
+    if _face:
+        m = _face_source() if _face_source else None
+        return m if m in MOODS else None
     return mood_for_time() if _auto else _mood
 
 
 def get_mood():
     m = _current_mood()
+    if _face:
+        return f"{m} (face)" if m else "face (waiting)"
     if m is None:
         return None
     return f"{m} (auto)" if _auto else m
