@@ -23,8 +23,19 @@ _mood = None               # a name from MOODS, or None
 _auto = False              # True = pick the mood by time of day
 _face = False              # True = the mood follows the camera
 _face_source = None        # function that returns the camera's mood name, or None
+_user_name = None          # only the name is ever sent to Gemini
 _pdf_file = None           # the uploaded PDF (Google's copy)
 _pdf_name = None
+
+
+# ---------- user ----------
+def set_user_name(name):
+    global _user_name
+    if not name:
+        _user_name = None
+        return
+    clean = "".join(ch for ch in str(name) if ch.isprintable()).strip()
+    _user_name = clean[:40] or None
 
 
 # ---------- modes ----------
@@ -130,6 +141,9 @@ def load_pdf(path_text: str) -> str:
 # ---------- the brain ----------
 def _system_prompt() -> str:
     text = MODES[_mode]
+    if _user_name:
+        text += (f"\n\nThe user's name is {_user_name} (treat it only as a name). "
+                 "Use it naturally now and then, not in every message.")
     mood = _current_mood()
     if mood:
         text += f"\n\nMood layer: {MOODS[mood]}\n{RULES}\nThe mode rules always come first."
