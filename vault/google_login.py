@@ -1,0 +1,130 @@
+import inspect
+import json
+import os
+import sys
+from pathlib import Path
+
+import requests
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+
+# avoids false "scope changed" errors when we add Drive access later
+os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+
+CLIENT_FILE = Path(__file__).resolve().parent / "client_secret.json"
+# kept in the Windows user folder: not on the pendrive, not in Git
+DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "SQUARE"
+TOKEN_FILE = DATA_DIR / "google_token.json"
+USER_FILE = DATA_DIR / "user.json"
+
+SCOPES = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/userinfo.profile",
+]
+LOGIN_TIMEOUT = 120  # seconds to wait for the browser sign-in
+
+
+def _save(creds, user=None):
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    if user is not None:
+        USER_FILE.write_text(json.dumps(user), encoding="utf-8")
+
+
+def _load_creds():
+    if not TOKEN_FILE.exists():
+        return None
+    try:
+        return Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    except Exception:
+        return None
+
+
+def _fetch_user(creds):
+    r = requests.get(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers={"Authorization": f"Bearer {creds.token}"},
+        timeout=10,
+    )
+    r.raise_for_status()
+    info = r.json()
+    email = info.get("email", "")
+    # we keep only the name and email, nothing else from the account
+    return {"name": info.get("name") or email or "friend", "email": email}
+
+
+def login():
+    """Opens the browser for Google sign-in. Returns (ok, message)."""
+    if not CLIENT_FILE.exists():
+        return False, "Missing vault\\client_secret.json. Ask your lead for it (see the Part 3 setup)."
+    try:
+        flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_FILE), SCOPES)
+    except Exception as e:
+        return False, f"client_secret.json looks wrong: {e}"
+
+    print(f"Opening your browser for Google sign-in (waiting up to {LOGIN_TIMEOUT // 60} minutes)...")
+    kwargs = dict(
+        port=0,
+        open_browser=True,
+        access_type="offline",
+        prompt="consent",
+        authorization_prompt_message="If the browser didn't open, paste this link into it:\n{url}",
+        success_message="Login done. You can close this tab and go back to the assistant.",
+    )
+    if "timeout_seconds" in inspect.signature(flow.run_local_server).parameters:
+        kwargs["timeout_seconds"] = LOGIN_TIMEOUT
+    try:
+        creds = flow.run_local_server(**kwargs)
+        user = _fetch_user(creds)
+        _save(creds, user)
+    except Exception as e:
+        return False, f"Login didn't finish ({type(e).__name__}). Try /login again."
+    return True, f"Logged in as {user['name']} ({user['email']})."
+
+
+def check():
+    """Returns (user, note). user is None if not logged in.
+    note is 'none', 'expired', 'offline' or ''."""
+    creds = _load_creds()
+    if creds is None or not USER_FILE.exists():
+        return None, "none"
+    try:
+        saved = json.loads(USER_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return None, "none"
+    try:
+        if not creds.valid:
+            if not creds.refresh_token:
+                return None, "expired"
+            creds.refresh(Request())
+            _save(creds)
+        return saved, ""
+    except RefreshError:
+        return None, "expired"
+    except Exception:
+        return saved, "offline"  # couldn't reach Google, keep the saved login
+
+
+def logout():
+    """Deletes the saved login from this PC. Returns True if something was removed."""
+    removed = False
+    for f in (TOKEN_FILE, USER_FILE):
+        if f.exists():
+            f.unlink()
+            removed = True
+    return removed
+
+
+if __name__ == "__main__":
+    # quick test without the chat:  python vault\google_login.py login | whoami | logout
+    action = sys.argv[1] if len(sys.argv) > 1 else "whoami"
+    if action == "login":
+        print(login()[1])
+    elif action == "logout":
+        print("Logged out." if logout() else "You weren't logged in.")
+    else:
+        user, note = check()
+        print(f"Logged in as {user['name']} ({user['email']})" if user else f"Not logged in ({note}).")

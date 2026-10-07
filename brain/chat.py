@@ -5,14 +5,17 @@ from llm import (get_reply, set_mode, get_mode, set_mood, get_mood,
                  load_pdf, clear_pdf, get_pdf_name, set_face_source, follow_face)
 from teacher_prompts import PROMPTS
 
-# lets the brain find the eyes folder (only used when you type /eyes on)
-sys.path.append(str(Path(__file__).resolve().parent.parent / "eyes"))
+# lets the brain find the eyes and vault folders (only used when you type /eyes on or /login)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.append(str(ROOT / "eyes"))
+sys.path.append(str(ROOT / "vault"))
 
 HELP = (
     "Modes: /friendly  /teacher  /pa  /opponent\n"
     "Moods: /mood playful | chill | sleepy | hyper | caring | auto | off\n"
     "Eyes:  /eyes on | off | status    /mood face (follow the camera)\n"
     "PDF:   /pdf <path>   /pdf off   /summary   /terms   /quiz\n"
+    "Login: /login   /logout   /whoami\n"
     "Type quit to exit."
 )
 
@@ -44,6 +47,50 @@ def eyes_off():
         engine.stop()
         return "Eyes off. Camera released."
     return "Eyes were not on."
+
+
+def login_module():
+    try:
+        import google_login
+        return google_login
+    except Exception as e:
+        print(f"Login isn't available: {e}")
+        print("Did you run: pip install google-auth-oauthlib requests ?\n")
+        return None
+
+
+def do_login():
+    g = login_module()
+    if g is None:
+        return
+    user, _ = g.check()
+    if user:
+        print(f"Already logged in as {user['name']} ({user['email']}). Use /logout first to switch.\n")
+        return
+    ok, msg = g.login()
+    print(msg + "\n")
+
+
+def do_whoami():
+    g = login_module()
+    if g is None:
+        return
+    user, note = g.check()
+    if user:
+        extra = " (couldn't reach Google to double-check)" if note == "offline" else ""
+        print(f"Logged in as {user['name']} ({user['email']}).{extra}\n")
+    elif note == "expired":
+        print("Your login expired (this happens about once a week in testing). Type /login again.\n")
+    else:
+        print("Not logged in. Type /login.\n")
+
+
+def do_logout():
+    g = login_module()
+    if g is None:
+        return
+    print("Logged out. The saved login was removed from this PC.\n" if g.logout()
+          else "You weren't logged in.\n")
 
 
 print("Assistant is ready.")
@@ -90,6 +137,12 @@ try:
                     print((engine.status() if engine else "Eyes are off.") + "\n")
                 else:
                     print(HELP + "\n")
+            elif cmd == "login":
+                do_login()
+            elif cmd == "whoami":
+                do_whoami()
+            elif cmd == "logout":
+                do_logout()
             elif cmd == "pdf":
                 if arg == "off":
                     print("PDF removed.\n" if clear_pdf() else "No PDF was loaded.\n")
