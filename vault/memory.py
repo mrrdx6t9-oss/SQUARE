@@ -1,0 +1,214 @@
+import hashlib
+import os
+import time
+
+import crypto_box as cb
+import drive_store as ds
+import user_profile as up
+
+MEMORY_DIR = up.DATA_DIR / "memory"
+MAX_MESSAGES = 60
+
+_key = None  # the data key. It only ever lives in RAM, and only while you're unlocked.
+
+
+# ---------- small helpers ----------
+def _local_path(email):
+    h = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:24]
+    return MEMORY_DIR / f"{h}.bin"
+
+
+def _token():
+    try:
+        import google_login
+        return google_login.get_access_token()
+    except Exception:
+        return None
+
+
+def note_for(err):
+    k = err.kind
+    if k == "offline":
+        return "Couldn't reach Google Drive (offline?). It will sync next time."
+    if k == "auth":
+        return "Google didn't accept the login. Type /logout, then /login."
+    if k == "permission":
+        return ("Drive permission is missing. Type /logout, then /login, "
+                "and accept the Drive screen.")
+    if k == "api":
+        return ("The Google Drive API isn't turned on in your Cloud project "
+                "(APIs & Services > Library > Google Drive API > Enable).")
+    if k == "limit":
+        return "Google Drive is busy right now. Try again later."
+    return f"Drive problem: {str(err.detail)[:150]}"
+
+
+def trim(messages):
+    clean = [{"role": m["role"], "text": m["text"]} for m in messages
+             if isinstance(m, dict) and m.get("role") in ("user", "model")
+             and isinstance(m.get("text"), str)]
+    clean = clean[-MAX_MESSAGES:]
+    while clean and clean[0]["role"] != "user":
+        clean.pop(0)
+    return clean
+
+
+def merge(saved, current):
+    """Combines saved messages with the chat that's already open, without duplicating."""
+    if not current:
+        return trim(saved)
+    if current[:len(saved)] == saved:
+        return trim(current)
+    return trim(saved + current)
+
+
+# ---------- the key ----------
+def is_ready():
+    return _key is not None
+
+
+def lock():
+    global _key
+    _key = None
+
+
+def has_setup(profile):
+    m = profile.get("memory") if profile else None
+    return isinstance(m, dict) and isinstance(m.get("wrapped"), dict)
+
+
+def is_enabled(profile):
+    return has_setup(profile) and bool(profile["memory"].get("enabled"))
+
+
+def create(email, profile, passkey):
+    """First-time setup: makes a new data key and locks it with the passkey."""
+    global _key
+    data_key = cb.new_data_key()
+    profile["memory"] = {
+        "enabled": True,
+        "wrapped": cb.wrap_key(data_key, passkey),
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    up.save(email, profile)  # may raise OSError
+    _key = data_key
+
+
+def open_key(profile, passkey):
+    global _key
+    if not has_setup(profile):
+        return False
+    k = cb.unwrap_key(profile["memory"]["wrapped"], passkey)
+    if k is None:
+        return False
+    _key = k
+    return True
+
+
+# ---------- saving and loading ----------
+def _write_local(email, payload):
+    blob = cb.encrypt_json(_key, payload)
+    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    p = _local_path(email)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_bytes(blob)
+    os.replace(tmp, p)  # safe save
+
+
+def save_local(email, messages):
+    if _key is None:
+        return False
+    _write_local(email, {"saved": time.time(), "messages": trim(messages)})
+    return True
+
+
+def _read_local(email):
+    p = _local_path(email)
+    if not p.exists():
+        return None, False
+    try:
+        return cb.decrypt_json(_key, p.read_bytes()), False
+    except Exception:
+        return None, True
+
+
+def load(email):
+    """Returns (messages, notes). Uses the newest of the local and Drive copies."""
+    notes = []
+    local, bad = _read_local(email)
+    if bad:
+        notes.append("Your local memory file couldn't be read.")
+    remote = None
+    token = _token()
+    if token:
+        try:
+            blob = ds.download(token)
+            if blob is not None:
+                try:
+                    remote = cb.decrypt_json(_key, blob)
+                except Exception:
+                    notes.append("The Drive copy couldn't be read (damaged, or made with a different key).")
+        except ds.DriveError as e:
+            notes.append(note_for(e))
+    best = local
+    if remote and (not local or float(remote.get("saved", 0)) > float(local.get("saved", 0))):
+        best = remote
+        try:
+            _write_local(email, remote)
+        except OSError:
+            pass
+    return trim((best or {}).get("messages", [])), notes
+
+
+def upload(email):
+    """Sends the encrypted local copy to Drive. Returns (ok, note)."""
+    p = _local_path(email)
+    if not p.exists():
+        return True, ""
+    token = _token()
+    if not token:
+        return False, "Not logged in to Google, so nothing was synced."
+    try:
+        ds.upload(token, p.read_bytes())
+        return True, ""
+    except ds.DriveError as e:
+        return False, note_for(e)
+
+
+def forget(email, profile):
+    """Deletes the memory everywhere. Returns a list of notes."""
+    notes = []
+    token = _token()
+    if token:
+        try:
+            ds.delete(token)
+        except ds.DriveError as e:
+            notes.append(note_for(e) + " The key was deleted, so any copy left in Drive is unreadable forever.")
+    else:
+        notes.append("Couldn't reach Drive. The key was deleted, so any copy left there is unreadable forever.")
+    try:
+        _local_path(email).unlink()
+    except FileNotFoundError:
+        pass
+    profile.pop("memory", None)
+    up.save(email, profile)
+    lock()
+    return notes
+
+
+def local_size(email):
+    p = _local_path(email)
+    return p.stat().st_size if p.exists() else None
+
+
+def drive_status():
+    token = _token()
+    if not token:
+        return "can't check (not logged in to Google)"
+    try:
+        f = ds.find(token)
+    except ds.DriveError as e:
+        return note_for(e)
+    if not f:
+        return "no copy in Drive yet"
+    return f"copy in Drive ({f.get('size', '?')} bytes, updated {f.get('modifiedTime', '?')})"

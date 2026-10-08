@@ -62,32 +62,38 @@ def clear_screen():
     print("\x1b[3J\x1b[H", end="", flush=True)  # also asks the terminal to clear its scroll-back
 
 
-def ask(email, profile, block=True):
-    """Asks for the passkey. Returns True if there is no lock or the passkey is right.
+def ask_key(email, profile, block=True):
+    """Asks for the passkey. Returns (ok, passkey).
+    passkey is the verified text (so the memory key can be opened), or None if there is no lock.
     block=True waits out any delay with a countdown; block=False refuses instead."""
     if not up.is_protected(profile):
-        return True
+        return True, None
     while True:
         wait = min(_num(profile.get("locked_until")) - time.time(), MAX_WAIT)
         if wait > 0:
             print(f"Too many wrong tries. Please wait {_fmt(wait)}.")
             if not block:
-                return False
+                return False, None
             if not _countdown(wait):
-                return False
+                return False, None
         try:
             attempt = getpass.getpass("Passkey (hidden): ")
         except (KeyboardInterrupt, EOFError):
             print()
-            return False
+            return False, None
         if up.verify_passkey(profile["passkey_hash"], attempt):
             if profile.get("failed_attempts") or profile.get("locked_until"):
                 profile["failed_attempts"] = 0
                 profile["locked_until"] = 0
                 _safe_save(email, profile)
-            return True
+            return True, attempt
         wrong = int(_num(profile.get("failed_attempts"))) + 1
         profile["failed_attempts"] = wrong
         profile["locked_until"] = (time.time() + _delay_for(wrong)) if wrong % 3 == 0 else 0
         _safe_save(email, profile)  # saved, so restarting the app doesn't reset the counter
         print("That's not the right passkey.")
+
+
+def ask(email, profile, block=True):
+    """Same as ask_key, but only says yes or no."""
+    return ask_key(email, profile, block)[0]

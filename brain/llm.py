@@ -18,6 +18,7 @@ MAX_PDF_MB = 20
 
 _client = genai.Client()
 _history = []              # the whole conversation, kept by us
+_tagged = []               # same length as _history: True = happened while a PDF was loaded
 _mode = DEFAULT_MODE
 _mood = None               # a name from MOODS, or None
 _auto = False              # True = pick the mood by time of day
@@ -38,9 +39,35 @@ def set_user_name(name):
     _user_name = clean[:40] or None
 
 
+# ---------- conversation ----------
 def clear_conversation():
-    """Forgets the chat so far (used on logout so the next person starts fresh)."""
+    """Forgets the chat so far (used on logout and lock)."""
     _history.clear()
+    _tagged.clear()
+
+
+def export_history(limit=60):
+    """The chat as plain text messages, for saving to memory. PDF chat is left out."""
+    out = []
+    for item, tagged in zip(_history, _tagged):
+        if tagged:
+            continue
+        text = "".join(p.text for p in item.parts if getattr(p, "text", None))
+        if text:
+            out.append({"role": item.role, "text": text})
+    out = out[-limit:]
+    while out and out[0]["role"] != "user":
+        out.pop(0)
+    return out
+
+
+def import_history(messages):
+    """Replaces the chat with saved messages (used when memory is loaded)."""
+    clear_conversation()
+    for m in messages:
+        if m.get("role") in ("user", "model") and isinstance(m.get("text"), str):
+            _history.append(types.Content(role=m["role"], parts=[types.Part(text=m["text"])]))
+            _tagged.append(False)
 
 
 # ---------- modes ----------
@@ -170,7 +197,9 @@ def _contents():
 
 
 def get_reply(user_text: str) -> str:
+    tag = _pdf_file is not None  # chat during a PDF is never saved to memory
     _history.append(types.Content(role="user", parts=[types.Part(text=user_text)]))
+    _tagged.append(tag)
     try:
         response = _client.models.generate_content(
             model=MODEL,
@@ -180,9 +209,12 @@ def get_reply(user_text: str) -> str:
         reply = response.text or ""
         if not reply:
             _history.pop()
+            _tagged.pop()
             return "(no reply, please try again)"
         _history.append(types.Content(role="model", parts=[types.Part(text=reply)]))
+        _tagged.append(tag)
         return reply
     except Exception as e:
         _history.pop()
+        _tagged.pop()
         return f"Sorry, something went wrong: {e}"

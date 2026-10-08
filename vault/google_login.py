@@ -10,7 +10,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-# avoids false "scope changed" errors when we add Drive access later
+# avoids false "scope changed" errors when scopes are added
 os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
 
 CLIENT_FILE = Path(__file__).resolve().parent / "client_secret.json"
@@ -23,6 +23,7 @@ SCOPES = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
+    "https://www.googleapis.com/auth/drive.appdata",  # our own hidden folder in your Drive
 ]
 LOGIN_TIMEOUT = 120  # seconds to wait for the browser sign-in
 
@@ -38,7 +39,8 @@ def _load_creds():
     if not TOKEN_FILE.exists():
         return None
     try:
-        return Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+        # no scopes passed: an older login (without Drive) keeps working until you log in again
+        return Credentials.from_authorized_user_file(str(TOKEN_FILE))
     except Exception:
         return None
 
@@ -106,6 +108,22 @@ def check():
         return None, "expired"
     except Exception:
         return saved, "offline"  # couldn't reach Google, keep the saved login
+
+
+def get_access_token():
+    """A fresh access token for Drive calls, or None if it isn't available."""
+    creds = _load_creds()
+    if creds is None:
+        return None
+    try:
+        if not creds.valid:
+            if not creds.refresh_token:
+                return None
+            creds.refresh(Request())
+            _save(creds)
+        return creds.token
+    except Exception:
+        return None
 
 
 def logout():
