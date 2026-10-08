@@ -1,15 +1,31 @@
 import sys
+import time
 from pathlib import Path
 
 from llm import (get_reply, set_mode, get_mode, set_mood, get_mood,
                  load_pdf, clear_pdf, get_pdf_name, set_face_source, follow_face,
-                 set_user_name)
+                 set_user_name, clear_conversation)
 from teacher_prompts import PROMPTS
 
-# lets the brain find the eyes and vault folders (only used when you need them)
+# lets the brain find the eyes and vault folders
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT / "eyes"))
 sys.path.append(str(ROOT / "vault"))
+
+try:
+    import google_login as gl
+    GL_ERROR = None
+except Exception as e:
+    gl, GL_ERROR = None, e
+
+try:
+    import user_profile as up
+    import onboarding as ob
+    import lock as lk
+    VAULT_ERROR = None
+except Exception as e:
+    up = ob = lk = None
+    VAULT_ERROR = e
 
 HELP = (
     "Modes: /friendly  /teacher  /pa  /opponent\n"
@@ -17,10 +33,16 @@ HELP = (
     "Eyes:  /eyes on | off | status    /mood face (follow the camera)\n"
     "PDF:   /pdf <path>   /pdf off   /summary   /terms   /quiz\n"
     "You:   /login   /logout   /whoami   /setup   /profile\n"
+    "Lock:  /lock   /autolock <minutes | off>\n"
     "Type quit to exit."
 )
 
 engine = None
+session = {"user": None, "profile": None}
+
+
+def pname():
+    return (session["profile"] or {}).get("name") or "friend"
 
 
 # ---------- eyes ----------
@@ -51,36 +73,49 @@ def eyes_off():
     return "Eyes were not on."
 
 
-# ---------- login + profile ----------
-def login_module(quiet=False):
-    try:
-        import google_login
-        return google_login
-    except Exception as e:
-        if not quiet:
-            print(f"Login isn't available: {e}")
-            print("Did you run: pip install google-auth-oauthlib requests ?\n")
-        return None
+# ---------- login, profile, lock ----------
+def have_login():
+    if gl is None:
+        print(f"Login isn't available: {GL_ERROR}")
+        print("Did you run: pip install google-auth-oauthlib requests ?\n")
+        return False
+    return True
 
 
-def vault_modules(quiet=False):
-    try:
-        import user_profile
-        import onboarding
-        return user_profile, onboarding
-    except Exception as e:
-        if not quiet:
-            print(f"Profiles aren't available: {e}")
-            print("Did you run: pip install argon2-cffi ?\n")
-        return None
+def have_vault():
+    if up is None:
+        print(f"Profiles aren't available: {VAULT_ERROR}")
+        print("Did you run: pip install argon2-cffi ?\n")
+        return False
+    return True
+
+
+def is_protected():
+    return bool(up is not None and session["profile"] and up.is_protected(session["profile"]))
+
+
+def load_profile(email):
+    prof, note = up.load(email)
+    if note == "damaged":
+        print("Your saved profile file was damaged, so I backed it up and started fresh.")
+    return prof
+
+
+def start_session(user, profile):
+    session["user"], session["profile"] = user, profile
+    set_user_name(profile.get("name") if profile else None)
+
+
+def end_session():
+    session["user"], session["profile"] = None, None
+    set_user_name(None)
 
 
 def need_user():
     """Returns the logged-in user (dict with name and email), or None after telling the user."""
-    g = login_module()
-    if g is None:
+    if not have_login():
         return None
-    user, note = g.check()
+    user, note = gl.check()
     if user:
         return user
     if note == "expired":
@@ -90,20 +125,65 @@ def need_user():
     return None
 
 
-def load_profile(up, email):
-    prof, note = up.load(email)
-    if note == "damaged":
-        print("Your saved profile file was damaged, so I backed it up and started fresh.")
-    return prof
+def do_lock(reason=""):
+    eyes_off()   # camera off
+    clear_pdf()  # deletes the uploaded PDF copy from Google's side
+    lk.clear_screen()
+    print("LOCKED. " + reason)
+    print("Enter your passkey to continue (Ctrl+C to quit).")
+    if not lk.ask(session["user"]["email"], session["profile"], block=True):
+        print("Still locked. Bye!")
+        sys.exit(0)
+    lk.clear_screen()
+    print(f"Unlocked. Welcome back, {pname()}!")
+    print("The camera is off (/eyes on) and any PDF was removed (/pdf <path> to load it again).\n")
+
+
+def do_lock_command():
+    if not session["user"] or not session["profile"]:
+        print("Nothing to lock: you're not logged in with a profile.\n")
+    elif not is_protected():
+        print("Nothing to lock: protection is OFF. Type /setup to turn it on.\n")
+    else:
+        do_lock()
+
+
+def do_autolock(arg):
+    if not have_vault():
+        return
+    if not session["user"] or not session["profile"]:
+        print("Log in and finish /setup first.\n")
+        return
+    prof = session["profile"]
+    note = "" if is_protected() else " (only used when protection is ON)"
+    if not arg:
+        n = up.get_autolock(prof)
+        print(f"Auto-lock: {'off' if n == 0 else str(n) + ' minutes idle'}{note}\n")
+        return
+    if arg == "off":
+        n = 0
+    else:
+        try:
+            n = int(arg)
+        except ValueError:
+            n = -1
+        if not 1 <= n <= 240:
+            print("Use /autolock 5 (1 to 240 minutes) or /autolock off.\n")
+            return
+    up.set_autolock(prof, n)
+    try:
+        up.save(session["user"]["email"], prof)
+    except OSError as e:
+        print(f"Couldn't save that: {e}\n")
+        return
+    print(("Auto-lock is now off." if n == 0 else f"Auto-lock is now {n} minutes idle.") + note + "\n")
 
 
 def do_setup(user):
-    mods = vault_modules()
-    if mods is None:
+    if not have_vault():
         return
-    up, ob = mods
-    existing = load_profile(up, user["email"])
-    if existing and not ob.confirm_passkey(existing):
+    existing = load_profile(user["email"])
+    if existing and not ob.confirm_passkey(user["email"], existing):
         print("I couldn't confirm your passkey, so nothing was changed.\n")
         return
     prof = ob.run(user["name"], existing)
@@ -115,41 +195,52 @@ def do_setup(user):
     except OSError as e:
         print(f"Couldn't save your profile: {e}\n")
         return
-    set_user_name(prof["name"])
+    start_session(user, prof)
     print(f"\nAll set, {prof['name']}! Protection is {'ON' if prof['protect'] else 'OFF'}.")
     if prof["protect"]:
-        print("Your passkey is saved safely (as a one-way hash). The lock screen comes in the next step.")
+        n = up.get_autolock(prof)
+        print("Your passkey is saved as a one-way hash. I'll ask for it when you open me "
+              f"and after /lock. Auto-lock is {'off' if n == 0 else str(n) + ' minutes idle'} "
+              "(change it with /autolock).")
     print()
 
 
 def do_login():
-    g = login_module()
-    if g is None:
+    if not have_login():
         return
-    user, _ = g.check()
+    user, _ = gl.check()
     if user:
         print(f"Already logged in as {user['name']} ({user['email']}). Use /logout first to switch.\n")
         return
-    ok, msg = g.login()
+    ok, msg = gl.login()
     print(msg + "\n")
     if not ok:
         return
-    user, _ = g.check()
-    mods = vault_modules(quiet=True)
-    if user and mods:
-        prof = load_profile(mods[0], user["email"])
-        if prof:
-            set_user_name(prof["name"])
-            print(f"Welcome back, {prof['name']}!\n")
-        else:
-            do_setup(user)  # first time: friendly setup
+    user, _ = gl.check()
+    if not user:
+        return
+    if up is None:
+        start_session(user, None)
+        return
+    prof = load_profile(user["email"])
+    start_session(user, prof)
+    if prof is None:
+        do_setup(user)  # first time: friendly setup
+        return
+    if up.is_protected(prof):
+        print("This profile is protected.")
+        if not lk.ask(user["email"], prof, block=True):
+            gl.logout()
+            end_session()
+            print("Not unlocked, so I logged you out.\n")
+            return
+    print(f"Welcome back, {pname()}!\n")
 
 
 def do_whoami():
-    g = login_module()
-    if g is None:
+    if not have_login():
         return
-    user, note = g.check()
+    user, note = gl.check()
     if user:
         extra = " (couldn't reach Google to double-check)" if note == "offline" else ""
         print(f"Logged in as {user['name']} ({user['email']}).{extra}\n")
@@ -160,51 +251,56 @@ def do_whoami():
 
 
 def do_logout():
-    g = login_module()
-    if g is None:
+    if not have_login():
         return
-    removed = g.logout()
-    set_user_name(None)
-    print("Logged out. The saved login was removed from this PC.\n" if removed
-          else "You weren't logged in.\n")
+    eyes_off()
+    clear_pdf()
+    clear_conversation()  # the next person in this session starts with a clean chat
+    removed = gl.logout()
+    end_session()
+    print("Logged out. The saved login was removed from this PC and the chat was cleared.\n"
+          if removed else "You weren't logged in.\n")
 
 
 def do_profile():
     user = need_user()
-    mods = vault_modules()
-    if user is None or mods is None:
+    if user is None or not have_vault():
         return
-    prof = load_profile(mods[0], user["email"])
+    prof = load_profile(user["email"])
     if prof is None:
         print("No profile yet. Type /setup.\n")
         return
-    print(mods[0].summary(prof))
+    print(up.summary(prof))
     print(f"Google account: {user['email']}\n")
 
 
-def startup_check():
-    """Quietly greets a returning user. Never blocks the chat."""
+def startup():
+    """Greets a returning user. Asks for the passkey first if the profile is protected."""
+    if gl is None or up is None:
+        return ""
     try:
-        g = login_module(quiet=True)
-        mods = vault_modules(quiet=True)
-        if g is None or mods is None:
-            return
-        user, _ = g.check()
-        if not user:
-            return
-        prof, _ = mods[0].load(user["email"])
-        if prof:
-            set_user_name(prof["name"])
-            print(f"Welcome back, {prof['name']}!\n")
-        else:
-            print(f"You're logged in as {user['name']}. Type /setup to finish setting up.\n")
+        user, note = gl.check()
     except Exception:
-        pass
+        return ""
+    if not user:
+        return ""
+    prof = load_profile(user["email"])
+    start_session(user, prof)
+    if prof is None:
+        return f"You're logged in as {user['name']}. Type /setup to finish setting up.\n"
+    if up.is_protected(prof):
+        print(f"Hi {pname()}! This profile is protected.")
+        if not lk.ask(user["email"], prof, block=True):
+            print("Still locked. Bye!")
+            sys.exit(0)
+    return f"Welcome back, {pname()}!\n"
 
 
+greeting = startup()
 print("Assistant is ready.")
 print(HELP + "\n")
-startup_check()
+if greeting:
+    print(greeting)
 
 try:
     while True:
@@ -215,7 +311,18 @@ try:
             parts.append("pdf")
         if engine is not None and engine.is_running():
             parts.append("eye")
+        if is_protected():
+            parts.append("lock")
+        shown = time.time()
         user_text = input(f"You [{' | '.join(parts)}]: ").strip()
+        idle = time.time() - shown
+
+        # auto-lock: if you were away too long, lock first and don't send what was typed
+        if is_protected():
+            minutes = up.get_autolock(session["profile"])
+            if minutes and idle > minutes * 60:
+                do_lock(f"(Auto-locked after {minutes} minutes idle. Your message was not sent.)")
+                continue
 
         if not user_text:
             continue
@@ -259,6 +366,10 @@ try:
                     do_setup(u)
             elif cmd == "profile":
                 do_profile()
+            elif cmd == "lock":
+                do_lock_command()
+            elif cmd == "autolock":
+                do_autolock(arg)
             elif cmd == "pdf":
                 if arg == "off":
                     print("PDF removed.\n" if clear_pdf() else "No PDF was loaded.\n")

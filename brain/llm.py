@@ -38,6 +38,11 @@ def set_user_name(name):
     _user_name = clean[:40] or None
 
 
+def clear_conversation():
+    """Forgets the chat so far (used on logout so the next person starts fresh)."""
+    _history.clear()
+
+
 # ---------- modes ----------
 def set_mode(name: str) -> bool:
     global _mode

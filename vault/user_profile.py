@@ -10,6 +10,7 @@ from argon2 import PasswordHasher
 DATA_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "SQUARE"
 PROFILES_DIR = DATA_DIR / "profiles"
 MIN_PASSKEY_LEN = 6
+DEFAULT_AUTOLOCK = 10  # minutes; 0 means off
 
 _hasher = PasswordHasher()
 
@@ -49,7 +50,8 @@ def save(email, profile):
 
 
 def new_profile(name):
-    return {"name": name, "protect": False, "passkey_hash": None, "settings": {}}
+    return {"name": name, "protect": False, "passkey_hash": None,
+            "failed_attempts": 0, "locked_until": 0, "settings": {}}
 
 
 def clean_name(text, fallback="friend"):
@@ -71,7 +73,35 @@ def verify_passkey(stored_hash, passkey):
         return False  # wrong passkey or a broken hash: both mean "no"
 
 
+def is_protected(profile):
+    return bool(profile and profile.get("protect") and profile.get("passkey_hash"))
+
+
+def get_autolock(profile):
+    """Idle minutes before auto-lock (0 = off)."""
+    settings = profile.get("settings")
+    if not isinstance(settings, dict):
+        settings = {}
+    try:
+        n = int(settings.get("autolock_minutes", DEFAULT_AUTOLOCK))
+    except (TypeError, ValueError):
+        n = DEFAULT_AUTOLOCK
+    return max(0, min(n, 240))
+
+
+def set_autolock(profile, minutes):
+    settings = profile.get("settings")
+    if not isinstance(settings, dict):
+        settings = {}
+    settings["autolock_minutes"] = int(minutes)
+    profile["settings"] = settings
+
+
 def summary(profile):
-    on = bool(profile.get("protect") and profile.get("passkey_hash"))
-    return (f"Name: {profile.get('name')}\n"
+    on = is_protected(profile)
+    text = (f"Name: {profile.get('name')}\n"
             f"Protection: {'ON (passkey set)' if on else 'OFF'}")
+    if on:
+        n = get_autolock(profile)
+        text += f"\nAuto-lock: {'off' if n == 0 else str(n) + ' minutes idle'}"
+    return text

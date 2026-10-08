@@ -1,5 +1,6 @@
 import getpass
 
+import lock as lk
 import user_profile as up
 
 
@@ -30,20 +31,9 @@ def _ask_new_passkey():
     return None
 
 
-def confirm_passkey(profile):
-    """Asks for the current passkey. True if there's no lock, or the passkey is right."""
-    if not (profile.get("protect") and profile.get("passkey_hash")):
-        return True
-    for _ in range(3):
-        try:
-            p = getpass.getpass("Current passkey (hidden): ")
-        except (KeyboardInterrupt, EOFError):
-            print()
-            return False
-        if up.verify_passkey(profile["passkey_hash"], p):
-            return True
-        print("That's not the right passkey.")
-    return False
+def confirm_passkey(email, profile):
+    """True if there's no lock, or the current passkey is right (same wrong-try delays as the lock)."""
+    return lk.ask(email, profile, block=False)
 
 
 def run(google_name, existing=None):
@@ -71,5 +61,7 @@ def run(google_name, existing=None):
     profile["name"] = name
     profile["protect"] = protect
     profile["passkey_hash"] = passkey_hash
+    profile["failed_attempts"] = 0
+    profile["locked_until"] = 0
     profile.setdefault("settings", {})
     return profile
