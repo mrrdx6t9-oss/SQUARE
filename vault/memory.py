@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import os
 import time
@@ -105,6 +106,80 @@ def open_key(profile, passkey):
     return True
 
 
+# ---------- recovery key, passkey change ----------
+def has_recovery(profile):
+    m = profile.get("memory") if profile else None
+    return isinstance(m, dict) and isinstance(m.get("recovery"), dict)
+
+
+def new_recovery():
+    """A new random recovery key, formatted like ABCDE-FGHJK-... (nothing is saved yet)."""
+    return cb.format_recovery(cb.new_recovery_key())
+
+
+def same_recovery(a, b):
+    return cb.same_recovery(a, b)
+
+
+def check_recovery(profile, recovery_text):
+    """True if this text really is the recovery key for the saved memory."""
+    return has_recovery(profile) and \
+        cb.unwrap_recovery(profile["memory"]["recovery"], recovery_text) is not None
+
+
+def add_recovery(email, profile, recovery_text):
+    """Saves a (new) recovery key. The memory key must be open."""
+    if _key is None:
+        raise RuntimeError("the memory key isn't open")
+    m = profile["memory"]
+    had, old = "recovery" in m, m.get("recovery")
+    m["recovery"] = cb.wrap_recovery(_key, recovery_text)
+    try:
+        up.save(email, profile)
+    except OSError:
+        if had:
+            m["recovery"] = old
+        else:
+            m.pop("recovery", None)
+        raise
+
+
+def rewrap(email, profile, new_passkey):
+    """Changes the passkey and keeps the memory. The memory key must be open."""
+    if _key is None:
+        raise RuntimeError("the memory key isn't open")
+    snap = copy.deepcopy({k: profile.get(k) for k in
+                          ("memory", "protect", "passkey_hash", "failed_attempts", "locked_until")})
+    profile["memory"]["wrapped"] = cb.wrap_key(_key, new_passkey)
+    up.set_passkey(profile, new_passkey)
+    try:
+        up.save(email, profile)
+    except OSError:
+        profile.update(snap)
+        raise
+
+
+def reset_with_recovery(email, profile, old_recovery_text, new_passkey, new_recovery_text):
+    """Forgot-passkey reset. Needs the old recovery key. Sets a new passkey and a new
+    recovery key (the old one stops working) and keeps the memory. Returns True/False."""
+    if not has_recovery(profile):
+        return False
+    data_key = cb.unwrap_recovery(profile["memory"]["recovery"], old_recovery_text)
+    if data_key is None:
+        return False
+    snap = copy.deepcopy({k: profile.get(k) for k in
+                          ("memory", "protect", "passkey_hash", "failed_attempts", "locked_until")})
+    profile["memory"]["wrapped"] = cb.wrap_key(data_key, new_passkey)
+    profile["memory"]["recovery"] = cb.wrap_recovery(data_key, new_recovery_text)
+    up.set_passkey(profile, new_passkey)
+    try:
+        up.save(email, profile)
+    except OSError:
+        profile.update(snap)
+        raise
+    return True
+
+
 # ---------- saving and loading ----------
 def _write_local(email, payload):
     blob = cb.encrypt_json(_key, payload)
@@ -175,21 +250,27 @@ def upload(email):
         return False, note_for(e)
 
 
-def forget(email, profile):
-    """Deletes the memory everywhere. Returns a list of notes."""
+def delete_everywhere(email, token=None):
+    """Deletes the memory on this PC and in Drive. Returns a list of notes."""
     notes = []
-    token = _token()
+    token = token or _token()
     if token:
         try:
             ds.delete(token)
         except ds.DriveError as e:
-            notes.append(note_for(e) + " The key was deleted, so any copy left in Drive is unreadable forever.")
+            notes.append(note_for(e) + " Once your keys are deleted, any copy left in Drive is unreadable forever.")
     else:
-        notes.append("Couldn't reach Drive. The key was deleted, so any copy left there is unreadable forever.")
+        notes.append("Couldn't reach Drive. Once your keys are deleted, any copy left there is unreadable forever.")
     try:
         _local_path(email).unlink()
     except FileNotFoundError:
         pass
+    return notes
+
+
+def forget(email, profile, token=None):
+    """Deletes the memory everywhere and removes its keys. Returns a list of notes."""
+    notes = delete_everywhere(email, token)
     profile.pop("memory", None)
     up.save(email, profile)
     lock()

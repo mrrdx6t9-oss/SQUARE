@@ -1,12 +1,17 @@
 import base64
+import hmac
 import json
 import os
+import secrets
 
 from argon2.low_level import Type, hash_secret_raw
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"SQM1"
+# no 0/O/1/I, so the recovery key is easy to read and type
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+RECOVERY_LEN = 25
 
 
 def b64e(raw):
@@ -47,6 +52,43 @@ def unwrap_key(wrapped, passkey):
         return None
 
 
+# ---------- recovery key ----------
+def new_recovery_key():
+    """25 random characters (about 125 bits), so it can't be guessed like a passkey."""
+    return "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(RECOVERY_LEN))
+
+
+def normalize_recovery(text):
+    """Ignores dashes, spaces and capital letters when the user types it back."""
+    return "".join(ch for ch in (text or "").upper() if ch.isalnum())
+
+
+def valid_recovery(text):
+    t = normalize_recovery(text)
+    return len(t) == RECOVERY_LEN and all(c in RECOVERY_ALPHABET for c in t)
+
+
+def format_recovery(raw):
+    t = normalize_recovery(raw)
+    return "-".join(t[i:i + 5] for i in range(0, len(t), 5))
+
+
+def same_recovery(a, b):
+    return hmac.compare_digest(normalize_recovery(a).encode("utf-8"),
+                               normalize_recovery(b).encode("utf-8"))
+
+
+def wrap_recovery(data_key, recovery_text):
+    return wrap_key(data_key, normalize_recovery(recovery_text))
+
+
+def unwrap_recovery(wrapped, recovery_text):
+    if not valid_recovery(recovery_text):
+        return None
+    return unwrap_key(wrapped, normalize_recovery(recovery_text))
+
+
+# ---------- the memory file ----------
 def encrypt_json(data_key, obj):
     nonce = os.urandom(12)
     plain = json.dumps(obj).encode("utf-8")

@@ -39,8 +39,9 @@ HELP = (
     "Eyes:  /eyes on | off | status    /mood face (follow the camera)\n"
     "PDF:   /pdf <path>   /pdf off   /summary   /terms   /quiz\n"
     "You:   /login   /logout   /whoami   /setup   /profile\n"
-    "Lock:  /lock   /autolock <minutes | off>\n"
+    "Lock:  /lock   /autolock <minutes | off>   /passkey change\n"
     "Memory: /memory on | off | status | view | forget\n"
+    "Safety: /recovery   /recovery new   /forget everything\n"
     "Type quit to exit."
 )
 
@@ -160,7 +161,7 @@ def need_user():
     return None
 
 
-# ---------- memory ----------
+# ---------- memory: saving and loading ----------
 def unlock_memory(passkey):
     """Opens the memory key with the passkey that was just typed, then loads the saved chat."""
     prof, user = session["profile"], session["user"]
@@ -213,6 +214,288 @@ def autosave():
             print("Memory note: " + note)
 
 
+# ---------- recovery key ----------
+def show_recovery_key(rk):
+    """Shows the key once, clears the screen, then makes the user type it back. True if confirmed."""
+    def show():
+        lk.clear_screen()
+        print("YOUR RECOVERY KEY (shown only once):\n")
+        print("    " + rk + "\n")
+        print("Write it on paper or save it in a password manager.")
+        print("Do NOT take a screenshot, and do NOT keep it in the same Google Drive.")
+        print("It lets you open your memory if you forget your passkey.\n")
+        try:
+            input("Press Enter when you've saved it...")
+        except (KeyboardInterrupt, EOFError):
+            print()
+            return False
+        lk.clear_screen()
+        return True
+
+    if not show():
+        return False
+    tries = 0
+    while tries < 3:
+        text = lk.ask_hidden("Type the recovery key back to confirm (or type SHOW to see it again): ")
+        if text is None:
+            return False
+        if text.strip().lower() == "show":
+            if not show():
+                return False
+            continue
+        if mem.same_recovery(text, rk):
+            lk.clear_screen()
+            return True
+        tries += 1
+        print("That doesn't match.")
+    return False
+
+
+def make_recovery(user, prof):
+    """Needs the memory key to be open. Returns True if a recovery key was made and confirmed."""
+    rk = mem.new_recovery()
+    if not show_recovery_key(rk):
+        print("The recovery key wasn't confirmed, so nothing was changed.")
+        return False
+    try:
+        mem.add_recovery(user["email"], prof, rk)
+    except (OSError, RuntimeError) as e:
+        print(f"Couldn't save the recovery key: {e}")
+        return False
+    print("Recovery key saved. Keep it safe, because it's shown only once.\n")
+    return True
+
+
+def do_recovery(arg):
+    user = need_user()
+    if user is None or not have_vault() or not have_mem():
+        return
+    prof = session["profile"]
+    if prof is None:
+        print("Please /login and finish /setup first.\n")
+        return
+    if not mem.has_setup(prof):
+        print("There's no saved memory yet, so there's nothing for a recovery key to protect.")
+        print("Type /memory on first.\n")
+        return
+    if arg == "":
+        if mem.has_recovery(prof):
+            print("Recovery key: YES. Type /recovery new if you want to replace it.\n")
+        else:
+            print("Recovery key: NO. Without one, a forgotten passkey means the memory is lost.")
+            print("Type /recovery new to make one.\n")
+        return
+    if arg != "new":
+        print("Use: /recovery   or   /recovery new\n")
+        return
+    if mem.has_recovery(prof):
+        print("This replaces your old recovery key, which will stop working.")
+        if not yes_no("Make a new recovery key?"):
+            print("OK, nothing was changed.\n")
+            return
+    was_ready = mem_ready()
+    print("Confirm your passkey first.")
+    ok, pk = lk.ask_key(user["email"], prof, block=False)
+    if not ok or not pk:
+        print("Couldn't confirm the passkey, so nothing was changed.\n")
+        return
+    if not was_ready and not mem.open_key(prof, pk):
+        print("I couldn't open your saved memory with that passkey.\n")
+        return
+    pk = None
+    try:
+        make_recovery(user, prof)
+    finally:
+        if not was_ready:
+            mem.lock()
+    print()
+
+
+# ---------- forgot-passkey menu ----------
+def recover_with_key(user, prof):
+    """Returns (status, new_passkey). status is 'ok' or 'back'."""
+    email = user["email"]
+    print("\nEnter your recovery key (letters and numbers, dashes optional).")
+    print("Press Enter on an empty line to go back.")
+    good = None
+    for _ in range(3):
+        text = lk.ask_hidden("Recovery key (hidden): ")
+        if text is None or not text.strip():
+            return "back", None
+        if mem.check_recovery(prof, text):
+            good = text
+            break
+        print("That recovery key didn't work.")
+    if good is None:
+        print("Too many wrong tries. Going back.")
+        return "back", None
+    print("Recovery key accepted. Now pick a NEW passkey.")
+    new_pk = lk.ask_new_passkey()
+    if new_pk is None:
+        print("No new passkey was set, so nothing was changed.")
+        return "back", None
+    print("Next, you'll get a NEW recovery key. The old one will stop working.")
+    new_rk = mem.new_recovery()
+    if not show_recovery_key(new_rk):
+        print("The new recovery key wasn't confirmed, so nothing was changed.")
+        return "back", None
+    try:
+        ok = mem.reset_with_recovery(email, prof, good, new_pk, new_rk)
+    except OSError as e:
+        print(f"Couldn't save the change: {e}")
+        return "back", None
+    good = new_rk = None
+    if not ok:
+        print("Something went wrong with the recovery key. Nothing was changed.")
+        return "back", None
+    print("Passkey reset. Your memory is kept, and your new recovery key is the only one that works now.\n")
+    return "ok", new_pk
+
+
+def wipe_and_restart(user, prof):
+    """Returns (status, None). status is 'ok' or 'back'."""
+    email = user["email"]
+    if mem is None or gl is None:
+        print("The memory or login tools aren't available, so I can't wipe safely.")
+        print("Did you run: pip install cryptography google-auth-oauthlib requests ?\n")
+        return "back", None
+    print("\nThis permanently deletes your saved memory (this PC and Google Drive) and removes your passkey.")
+    print("Then you can set a new passkey and start fresh. There is no undo.")
+    if not yes_no("Wipe your memory and start fresh?"):
+        return "back", None
+    ok, msg, token = gl.reauthenticate(email)
+    print(msg + "\n")
+    if not ok:
+        return "back", None
+    try:
+        notes = mem.delete_everywhere(email, token)
+        prof.pop("memory", None)
+        prof["protect"] = False
+        prof["passkey_hash"] = None
+        prof["failed_attempts"] = 0
+        prof["locked_until"] = 0
+        up.save(email, prof)
+    except OSError as e:
+        print(f"Couldn't save the change: {e}")
+        return "back", None
+    token = None
+    mem.lock()
+    clear_conversation()
+    for n in notes:
+        print("Memory note: " + n)
+    print("Memory wiped. Let's set you up again.")
+    new_prof = ob.run(user["name"], prof)
+    if new_prof is None:
+        print("Protection is OFF for now. Type /setup whenever you want a new passkey.\n")
+        start_session(user, prof)
+        return "ok", None
+    try:
+        up.save(email, new_prof)
+    except OSError as e:
+        print(f"Couldn't save your new profile: {e}")
+        start_session(user, prof)
+        return "ok", None
+    start_session(user, new_prof)
+    print(f"All set, {new_prof['name']}! Protection is {'ON' if new_prof['protect'] else 'OFF'}.\n")
+    return "ok", None
+
+
+def forgot_menu(user, prof):
+    """Returns (status, new_passkey). status is 'ok', 'back' or 'fail'."""
+    has_rec = bool(mem is not None and mem.has_recovery(prof))
+    print("\nForgot your passkey? Choose:")
+    if has_rec:
+        print("  R      Reset it with your recovery key (your memory is kept)")
+    print("  W      Wipe your saved memory and start fresh (needs a fresh Google sign-in)")
+    print("  Enter  Go back")
+    try:
+        choice = input("Your choice: ").strip().lower()
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return "fail", None
+    if choice == "r":
+        if has_rec:
+            return recover_with_key(user, prof)
+        print("You don't have a recovery key. The only option is W (wipe).")
+        return "back", None
+    if choice == "w":
+        return wipe_and_restart(user, prof)
+    return "back", None
+
+
+def unlock_flow(user, prof, block=True):
+    """The passkey prompt, with the forgot-passkey menu. Returns (ok, passkey)."""
+    while True:
+        status, pk = lk.ask_key_or_forgot(user["email"], prof, block)
+        if status == "ok":
+            return True, pk
+        if status == "cancel":
+            return False, None
+        res, pk = forgot_menu(user, prof)
+        if res == "ok":
+            return True, pk
+        if res == "fail":
+            return False, None
+        # 'back': ask for the passkey again
+
+
+# ---------- passkey change ----------
+def do_passkey(arg):
+    if arg != "change":
+        print("Use: /passkey change\n")
+        return
+    user = need_user()
+    if user is None or not have_vault():
+        return
+    prof = session["profile"]
+    if prof is None or not up.is_protected(prof):
+        print("Protection is OFF, so there's no passkey to change. Type /setup.\n")
+        return
+    has_memory = bool(mem is not None and mem.has_setup(prof))
+    if mem is None and isinstance(prof.get("memory"), dict):
+        print(f"Memory tools aren't available: {MEM_ERROR}")
+        print("Did you run: pip install cryptography ?\n")
+        return
+    print("Enter your CURRENT passkey.")
+    ok, old = lk.ask_key(user["email"], prof, block=False)
+    if not ok or not old:
+        print("Couldn't confirm the passkey, so nothing was changed.\n")
+        return
+    new = lk.ask_new_passkey()
+    if new is None:
+        print("The passkey was not changed.\n")
+        return
+    if new == old:
+        print("That's the same passkey, so nothing changed.\n")
+        return
+    try:
+        if has_memory:
+            was_ready = mem.is_ready()
+            if not was_ready and not mem.open_key(prof, old):
+                print("I couldn't open your saved memory with the current passkey, so nothing was changed.\n")
+                return
+            try:
+                mem.rewrap(user["email"], prof, new)
+            finally:
+                if not was_ready:
+                    mem.lock()
+        else:
+            snap = (prof.get("passkey_hash"), prof.get("failed_attempts"), prof.get("locked_until"))
+            up.set_passkey(prof, new)
+            try:
+                up.save(user["email"], prof)
+            except OSError:
+                prof["passkey_hash"], prof["failed_attempts"], prof["locked_until"] = snap
+                raise
+    except OSError as e:
+        print(f"Couldn't save the change: {e}\n")
+        return
+    old = new = None
+    print("Passkey changed. The old one no longer works." +
+          (" Your memory was kept." if has_memory else "") + "\n")
+
+
+# ---------- memory commands ----------
 def memory_on(user, prof):
     email = user["email"]
     if mem_ready():
@@ -253,7 +536,7 @@ def memory_on(user, prof):
     print("- I save your chat text (the last 60 messages). PDFs, camera data and passwords are never saved.")
     print("- It's encrypted on this PC with a key made from your passkey, then stored in a hidden")
     print("  app folder in YOUR Google Drive. Only this app can see that folder.")
-    print("- If you forget your passkey, the memory can't be opened. (A recovery key comes in the next step.)")
+    print("- You'll get a recovery key right after, in case you forget your passkey.")
     print("- While memory is on, saved messages are sent to Gemini as part of the chat.\n")
     if not yes_no("Turn memory on?"):
         print("OK, memory stays off.\n")
@@ -270,7 +553,12 @@ def memory_on(user, prof):
         return
     pk = None
     save_memory_now()
-    print("Memory is ON. Your chat is now saved, encrypted. Type /memory status to check.\n")
+    print("Memory is ON. Your chat is now saved, encrypted.")
+    print("\nNow let's make your recovery key, so a forgotten passkey doesn't destroy your memory.")
+    if not make_recovery(user, prof):
+        print("No recovery key yet. Type /recovery new to make one.")
+        print("Without it, a forgotten passkey means the memory is lost.")
+    print("Type /memory status to check.\n")
 
 
 def memory_off(prof, user):
@@ -292,6 +580,7 @@ def memory_status(user, prof):
         print("Memory: not set up. Type /memory on.\n")
         return
     print(f"Memory: {'ON' if mem_ready() else 'OFF'}")
+    print("Recovery key: " + ("yes" if mem.has_recovery(prof) else "NO (type /recovery new)"))
     size = mem.local_size(user["email"])
     print("On this PC: " + (f"encrypted file, {size} bytes" if size else "nothing saved yet"))
     if mem_ready():
@@ -356,6 +645,60 @@ def do_memory(arg):
         print("Use: /memory on | off | status | view | forget\n")
 
 
+# ---------- forget everything ----------
+def do_forget_everything():
+    user = need_user()
+    if user is None or not have_vault():
+        return
+    email = user["email"]
+    prof = session["profile"] or load_profile(email)
+    print("\nThis permanently deletes, on this PC and in Google Drive:")
+    print("  - your saved memory   - your profile and passkey   - your saved login")
+    print("There is no undo.")
+    if not yes_no("Delete everything?"):
+        print("OK, nothing was deleted.\n")
+        return
+    token = None
+    if prof and up.is_protected(prof):
+        print("Enter your passkey. If you forgot it, press Enter on an empty line "
+              "to use a fresh Google sign-in instead.")
+        status, pk = lk.ask_key_or_forgot(email, prof, block=False)
+        pk = None
+        if status == "cancel":
+            print("Couldn't confirm the passkey, so nothing was deleted.\n")
+            return
+        if status == "forgot":
+            ok, msg, token = gl.reauthenticate(email)
+            print(msg)
+            if not ok:
+                print("Nothing was deleted.\n")
+                return
+    eyes_off()
+    clear_pdf()
+    notes = []
+    if mem is not None:
+        try:
+            notes = mem.delete_everywhere(email, token)
+        except Exception as e:
+            notes = [f"Couldn't delete the memory: {e}"]
+        mem.lock()
+    else:
+        notes = ["Memory tools aren't available, so any memory in Drive was not deleted."]
+    try:
+        up.delete(email)
+    except OSError as e:
+        print(f"Couldn't delete your profile file: {e}")
+    clear_conversation()
+    gl.logout()
+    end_session()
+    token = None
+    for n in notes:
+        print("Memory note: " + n)
+    print("Everything was deleted from this PC, and your memory was removed from Drive.")
+    print("One more click only you can do: in your Google Account, open Security > Third-party apps")
+    print("and services, choose SQUARE and remove its access (myaccount.google.com/connections).\n")
+
+
 # ---------- lock ----------
 def do_lock(reason=""):
     eyes_off()   # camera off
@@ -367,7 +710,7 @@ def do_lock(reason=""):
     lk.clear_screen()
     print("LOCKED. " + reason)
     print("Enter your passkey to continue (Ctrl+C to quit).")
-    ok, pk = lk.ask_key(session["user"]["email"], session["profile"], block=True)
+    ok, pk = unlock_flow(session["user"], session["profile"], block=True)
     if not ok:
         print("Still locked. Bye!")
         sys.exit(0)
@@ -424,9 +767,9 @@ def do_setup(user):
         return
     existing = load_profile(user["email"])
     if existing and isinstance(existing.get("memory"), dict):
-        print("Your saved memory is locked to your current passkey, so /setup is paused.")
-        print("Changing the passkey would lock you out of it. Type /memory forget first")
-        print("(this deletes the memory), or wait for the recovery key in the next step.\n")
+        print("Your saved memory is tied to your passkey, so /setup is paused.")
+        print("Use /passkey change to change the passkey. To start over completely,")
+        print("use /memory forget first (it deletes the memory).\n")
         return
     if existing and not ob.confirm_passkey(user["email"], existing):
         print("I couldn't confirm your passkey, so nothing was changed.\n")
@@ -474,7 +817,7 @@ def do_login():
         return
     if up.is_protected(prof):
         print("This profile is protected.")
-        ok, pk = lk.ask_key(user["email"], prof, block=True)
+        ok, pk = unlock_flow(user, prof, block=True)
         if not ok:
             gl.logout()
             end_session()
@@ -525,6 +868,7 @@ def do_profile():
     print(up.summary(prof))
     if mem is not None and mem.has_setup(prof):
         print(f"Memory: {'ON' if mem.is_enabled(prof) else 'OFF'}")
+        print(f"Recovery key: {'yes' if mem.has_recovery(prof) else 'NO (type /recovery new)'}")
     print(f"Google account: {user['email']}\n")
 
 
@@ -544,7 +888,7 @@ def startup():
         return f"You're logged in as {user['name']}. Type /setup to finish setting up.\n"
     if up.is_protected(prof):
         print(f"Hi {pname()}! This profile is protected.")
-        ok, pk = lk.ask_key(user["email"], prof, block=True)
+        ok, pk = unlock_flow(user, prof, block=True)
         if not ok:
             print("Still locked. Bye!")
             sys.exit(0)
@@ -629,6 +973,15 @@ try:
                 do_lock_command()
             elif cmd == "autolock":
                 do_autolock(arg)
+            elif cmd == "passkey":
+                do_passkey(arg)
+            elif cmd == "recovery":
+                do_recovery(arg)
+            elif cmd == "forget":
+                if arg == "everything":
+                    do_forget_everything()
+                else:
+                    print("Use: /forget everything   (or /memory forget to delete only the memory)\n")
             elif cmd == "memory":
                 do_memory(arg)
             elif cmd == "pdf":

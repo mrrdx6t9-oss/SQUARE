@@ -49,6 +49,19 @@ def save(email, profile):
     os.replace(tmp, p)  # safe save: the old file is only replaced when the new one is complete
 
 
+def delete(email):
+    """Deletes the profile file (and its backups). Returns True if something was removed."""
+    p = _path_for(email)
+    removed = False
+    for f in (p, p.with_suffix(".bad"), p.with_suffix(".tmp")):
+        try:
+            f.unlink()
+            removed = True
+        except FileNotFoundError:
+            pass
+    return removed
+
+
 def new_profile(name):
     return {"name": name, "protect": False, "passkey_hash": None,
             "failed_attempts": 0, "locked_until": 0, "settings": {}}
@@ -71,6 +84,14 @@ def verify_passkey(stored_hash, passkey):
         return bool(_hasher.verify(stored_hash, passkey))
     except Exception:
         return False  # wrong passkey or a broken hash: both mean "no"
+
+
+def set_passkey(profile, new_passkey):
+    """Sets a new passkey (stored only as a hash) and clears the wrong-try counter."""
+    profile["protect"] = True
+    profile["passkey_hash"] = hash_passkey(new_passkey)
+    profile["failed_attempts"] = 0
+    profile["locked_until"] = 0
 
 
 def is_protected(profile):

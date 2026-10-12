@@ -58,33 +58,63 @@ def _fetch_user(creds):
     return {"name": info.get("name") or email or "friend", "email": email}
 
 
-def login():
-    """Opens the browser for Google sign-in. Returns (ok, message)."""
+def _browser_signin(prompt):
+    """Opens the browser for Google sign-in. Returns (creds, error_text)."""
     if not CLIENT_FILE.exists():
-        return False, "Missing vault\\client_secret.json. Ask your lead for it (see the Part 3 setup)."
+        return None, "Missing vault\\client_secret.json. Ask your lead for it (see the Part 3 setup)."
     try:
         flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_FILE), SCOPES)
     except Exception as e:
-        return False, f"client_secret.json looks wrong: {e}"
+        return None, f"client_secret.json looks wrong: {e}"
 
     print(f"Opening your browser for Google sign-in (waiting up to {LOGIN_TIMEOUT // 60} minutes)...")
     kwargs = dict(
         port=0,
         open_browser=True,
         access_type="offline",
-        prompt="consent",
+        prompt=prompt,
         authorization_prompt_message="If the browser didn't open, paste this link into it:\n{url}",
         success_message="Login done. You can close this tab and go back to the assistant.",
     )
     if "timeout_seconds" in inspect.signature(flow.run_local_server).parameters:
         kwargs["timeout_seconds"] = LOGIN_TIMEOUT
     try:
-        creds = flow.run_local_server(**kwargs)
+        return flow.run_local_server(**kwargs), ""
+    except Exception as e:
+        return None, f"Sign-in didn't finish ({type(e).__name__}). Please try again."
+
+
+def login():
+    """Opens the browser for Google sign-in. Returns (ok, message)."""
+    creds, err = _browser_signin("consent")
+    if creds is None:
+        return False, err
+    try:
         user = _fetch_user(creds)
         _save(creds, user)
     except Exception as e:
         return False, f"Login didn't finish ({type(e).__name__}). Try /login again."
     return True, f"Logged in as {user['name']} ({user['email']})."
+
+
+def reauthenticate(expected_email):
+    """A fresh browser sign-in to prove it's you. It must be the SAME Google account.
+    Returns (ok, message, access_token)."""
+    creds, err = _browser_signin("select_account consent")
+    if creds is None:
+        return False, err, None
+    try:
+        user = _fetch_user(creds)
+    except Exception as e:
+        return False, f"Sign-in didn't finish ({type(e).__name__}). Please try again.", None
+    if user["email"].strip().lower() != (expected_email or "").strip().lower():
+        return False, (f"That was a different Google account ({user['email']}). "
+                       f"Please sign in with {expected_email}."), None
+    try:
+        _save(creds, user)  # same account, so the fresh login replaces the old one
+    except OSError:
+        pass
+    return True, f"Verified as {user['name']} ({user['email']}).", creds.token
 
 
 def check():

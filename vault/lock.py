@@ -62,31 +62,61 @@ def clear_screen():
     print("\x1b[3J\x1b[H", end="", flush=True)  # also asks the terminal to clear its scroll-back
 
 
-def ask_key(email, profile, block=True):
-    """Asks for the passkey. Returns (ok, passkey).
-    passkey is the verified text (so the memory key can be opened), or None if there is no lock.
-    block=True waits out any delay with a countdown; block=False refuses instead."""
+def ask_hidden(prompt):
+    """Hidden typing. Returns the text, or None if the user pressed Ctrl+C."""
+    try:
+        return getpass.getpass(prompt)
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return None
+
+
+def ask_new_passkey():
+    """Asks for a new passkey twice. Returns the text, or None if it didn't work out."""
+    print(f"Pick a new passkey ({up.MIN_PASSKEY_LEN}+ characters; a short phrase works best).")
+    for _ in range(3):
+        p1 = ask_hidden("New passkey (hidden): ")
+        if p1 is None:
+            return None
+        if len(p1.strip()) < up.MIN_PASSKEY_LEN:
+            print(f"Too short. Use at least {up.MIN_PASSKEY_LEN} characters.")
+            continue
+        p2 = ask_hidden("Type it again: ")
+        if p2 is None:
+            return None
+        if p1 != p2:
+            print("Those didn't match. Let's try again.")
+            continue
+        return p1
+    return None
+
+
+def _ask(email, profile, block, allow_forgot):
+    """Returns (status, passkey). status is 'ok', 'cancel' or 'forgot'."""
     if not up.is_protected(profile):
-        return True, None
+        return "ok", None
     while True:
         wait = min(_num(profile.get("locked_until")) - time.time(), MAX_WAIT)
         if wait > 0:
             print(f"Too many wrong tries. Please wait {_fmt(wait)}.")
             if not block:
-                return False, None
+                return "cancel", None
             if not _countdown(wait):
-                return False, None
-        try:
-            attempt = getpass.getpass("Passkey (hidden): ")
-        except (KeyboardInterrupt, EOFError):
-            print()
-            return False, None
+                return "cancel", None
+        prompt = "Passkey (hidden)"
+        if allow_forgot:
+            prompt += " [Enter alone = I forgot it]"
+        attempt = ask_hidden(prompt + ": ")
+        if attempt is None:
+            return "cancel", None
+        if allow_forgot and attempt == "":
+            return "forgot", None  # not counted as a wrong try
         if up.verify_passkey(profile["passkey_hash"], attempt):
             if profile.get("failed_attempts") or profile.get("locked_until"):
                 profile["failed_attempts"] = 0
                 profile["locked_until"] = 0
                 _safe_save(email, profile)
-            return True, attempt
+            return "ok", attempt
         wrong = int(_num(profile.get("failed_attempts"))) + 1
         profile["failed_attempts"] = wrong
         profile["locked_until"] = (time.time() + _delay_for(wrong)) if wrong % 3 == 0 else 0
@@ -94,6 +124,18 @@ def ask_key(email, profile, block=True):
         print("That's not the right passkey.")
 
 
+def ask_key(email, profile, block=True):
+    """Returns (ok, passkey). passkey is the verified text, or None if there is no lock.
+    block=True waits out any delay with a countdown; block=False refuses instead."""
+    status, pk = _ask(email, profile, block, False)
+    return status == "ok", (pk if status == "ok" else None)
+
+
+def ask_key_or_forgot(email, profile, block=True):
+    """Like ask_key, but pressing Enter on an empty line returns ('forgot', None)."""
+    return _ask(email, profile, block, True)
+
+
 def ask(email, profile, block=True):
-    """Same as ask_key, but only says yes or no."""
-    return ask_key(email, profile, block)[0]
+    """Only says yes or no."""
+    return _ask(email, profile, block, False)[0] == "ok"
