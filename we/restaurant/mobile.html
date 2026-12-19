@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0908" />
+  <title>Saffron &amp; Sea — Kala Ghoda, Mumbai (Mobile)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* =========================================================================
+       1. THEME VARIABLES (NIGHT DEFAULT & WARM IVORY DAY)
+    ========================================================================= */
+    :root,
+    [data-theme="night"] {
+      --bg-primary: #0b0908;
+      --bg-secondary: #130f0d;
+      --bg-card: #191411;
+      --bg-nav: rgba(11, 9, 8, 0.88);
+      --text-primary: #f6efe6;
+      --text-secondary: #c9bcae;
+      --text-muted: #938373;
+      --accent-gold: #d4af37;
+      --accent-gold-soft: rgba(212, 175, 55, 0.22);
+      --accent-spice: #c85a32;
+      --border-subtle: rgba(212, 175, 55, 0.16);
+      --shadow-card: 0 18px 42px rgba(0, 0, 0, 0.52);
+
+      --vignette-hero: radial-gradient(
+        ellipse at center,
+        rgba(8, 6, 5, 0.10) 24%,
+        rgba(8, 6, 5, 0.62) 72%,
+        rgba(8, 6, 5, 0.94) 100%
+      );
+      --vignette-photo: radial-gradient(
+        ellipse at center,
+        rgba(8, 6, 5, 0.05) 38%,
+        rgba(8, 6, 5, 0.62) 86%,
+        rgba(8, 6, 5, 0.90) 100%
+      );
+      --vignette-inset: inset 0 0 65px rgba(0, 0, 0, 0.82);
+      --photo-filter: brightness(0.84) contrast(1.06) saturate(0.95);
+    }
+
+    [data-theme="day"] {
+      --bg-primary: #faf5ec;
+      --bg-secondary: #f2e8d7;
+      --bg-card: #fffcf6;
+      --bg-nav: rgba(250, 245, 236, 0.92);
+      --text-primary: #221a14;
+      --text-secondary: #534337;
+      --text-muted: #7d6a5b;
+      --accent-gold: #b88a1e;
+      --accent-gold-soft: rgba(184, 138, 30, 0.18);
+      --accent-spice: #b54522;
+      --border-subtle: rgba(184, 138, 30, 0.24);
+      --shadow-card: 0 16px 38px rgba(104, 77, 30, 0.10);
+
+      --vignette-hero: radial-gradient(
+        ellipse at center,
+        rgba(212, 175, 55, 0) 36%,
+        rgba(212, 175, 55, 0.055) 74%,
+        rgba(212, 175, 55, 0.13) 100%
+      );
+      --vignette-photo: radial-gradient(
+        ellipse at center,
+        rgba(212, 175, 55, 0) 44%,
+        rgba(212, 175, 55, 0.05) 84%,
+        rgba(212, 175, 55, 0.11) 100%
+      );
+      --vignette-inset: inset 0 0 55px rgba(212, 175, 55, 0.10);
+      --photo-filter: brightness(1.06) contrast(1.01) saturate(1.08);
+    }
+
+    /* =========================================================================
+       2. RESET & MOBILE-FIRST BASE STYLES
+    ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; font-size: 16px; }
+    body {
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.55;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+    h1, h2, h3, h4, .serif { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; letter-spacing: 0.01em; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+    /* =========================================================================
+       3. FLOATING DAY / NIGHT SWITCH (COMPACT FOR MOBILE)
+    ========================================================================= */
+    .floating-theme-toggle {
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top));
+      right: 58px;
+      z-index: 1001;
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(15, 12, 10, 0.88);
+      border: 1.5px solid #d4af37;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      user-select: none;
+    }
+    [data-theme="day"] .floating-theme-toggle {
+      background: rgba(255, 250, 240, 0.94);
+      border-color: #b88a1e;
+      box-shadow: 0 8px 20px rgba(104, 77, 30, 0.16);
+    }
+    .toggle-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: calc(50% - 3px);
+      height: calc(100% - 6px);
+      border-radius: 999px;
+      background: linear-gradient(135deg, #d4af37, #f0d06b);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 0;
+    }
+    [data-theme="night"] .toggle-thumb { transform: translateX(100%); }
+    .toggle-option {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #c9bcae;
+      transition: color 0.25s ease;
+    }
+    [data-theme="day"] .toggle-option.opt-day { color: #1c150e; }
+    [data-theme="day"] .toggle-option.opt-night { color: #6f5d4e; }
+    [data-theme="night"] .toggle-option.opt-night { color: #14100c; }
+    .toggle-option svg { width: 12px; height: 12px; }
+
+    /* =========================================================================
+       4. MOBILE NAVIGATION BAR + SLIDE-DOWN DRAWER
+    ========================================================================= */
+    .navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      z-index: 950;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-nav);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--accent-gold);
+      display: grid;
+      place-items: center;
+      color: var(--accent-gold);
+      font-family: "Cormorant Garamond", serif;
+      font-size: 1.05rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .brand-text { display: flex; flex-direction: column; line-height: 1.08; }
+    .brand-name {
+      font-family: "Cormorant Garamond", serif;
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+    .brand-sub {
+      font-size: 0.58rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent-gold);
+    }
+
+    .hamburger-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      color: var(--accent-gold);
+      z-index: 1002;
+    }
+    .hamburger-btn span {
+      display: block;
+      width: 18px;
+      height: 1.5px;
+      background: currentColor;
+      border-radius: 2px;
+      transition: transform 0.25s ease, opacity 0.2s ease;
+    }
+    .hamburger-btn.open span:nth-child(1) { transform: translateY(6.5px) rotate(45deg); }
+    .hamburger-btn.open span:nth-child(2) { opacity: 0; }
+    .hamburger-btn.open span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
+
+    .mobile-drawer {
+      position: fixed;
+      top: calc(58px + env(safe-area-inset-top));
+      left: 0;
+      width: 100%;
+      z-index: 940;
+      background: var(--bg-card);
+      border-bottom: 1.5px solid var(--accent-gold);
+      box-shadow: var(--shadow-card);
+      padding: 16px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transform: translateY(-115%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+    }
+    .mobile-drawer.open {
+      transform: translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .mobile-drawer a,
+    .mobile-drawer button {
+      width: 100%;
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .mobile-drawer button {
+      border-bottom: none;
+      color: var(--accent-gold);
+      margin-top: 4px;
+      background: var(--accent-gold-soft);
+      text-align: center;
+    }
+
+    /* =========================================================================
+       5. HERO, STORY, MENU, BANNER & RESERVATION
+    ========================================================================= */
+    .hero {
+      position: relative;
+      min-height: 100svh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 96px 20px 64px;
+    }
+    .hero-bg-wrap { position: absolute; inset: -6% 0; z-index: 0; will-change: transform; }
+    .hero-bg-img { filter: var(--photo-filter); }
+    .hero-vignette { position: absolute; inset: 0; z-index: 1; background: var(--vignette-hero); box-shadow: var(--vignette-inset); pointer-events: none; }
+    .hero-content { position: relative; z-index: 3; max-width: 560px; text-align: center; }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.68rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--accent-gold);
+      margin-bottom: 14px;
+    }
+    .hero h1 { font-size: clamp(2.5rem, 11vw, 3.8rem); line-height: 1.05; color: var(--text-primary); margin-bottom: 18px; }
+    .hero h1 em { font-style: italic; color: var(--accent-gold); }
+    .hero-desc { font-size: 0.96rem; color: var(--text-secondary); margin: 0 auto 28px; font-weight: 300; }
+    .hero-actions { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 300px; margin: 0 auto; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 13px 26px;
+      border-radius: 999px;
+      background: var(--accent-gold);
+      color: #14100c;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    .btn-primary:active { transform: scale(0.98); filter: brightness(1.06); }
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-gold);
+      color: var(--text-primary);
+      font-size: 0.76rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      background: rgba(12, 10, 8, 0.25);
+    }
+    [data-theme="day"] .btn-outline { background: rgba(255, 252, 245, 0.6); }
+
+    .section { position: relative; padding: 68px 18px; background: var(--bg-primary); }
+    .section-alt { background: var(--bg-secondary); }
+    .container { max-width: 680px; margin: 0 auto; }
+    .section-header { text-align: center; margin-bottom: 36px; }
+    .section-title { font-size: clamp(2rem, 8vw, 2.7rem); color: var(--text-primary); margin-bottom: 10px; line-height: 1.1; }
+    .section-subtitle { color: var(--text-secondary); font-size: 0.92rem; font-weight: 300; }
+
+    .story-grid { display: grid; grid-template-columns: 1fr; gap: 36px; }
+    .story-media { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .photo-card {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 3 / 4;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--border-subtle);
+      will-change: transform;
+    }
+    .photo-card.offset { margin-top: 24px; }
+    .photo-card img { filter: var(--photo-filter); }
+    .photo-vignette { position: absolute; inset: 0; background: var(--vignette-photo); box-shadow: var(--vignette-inset); pointer-events: none; }
+    .story-copy h2 { font-size: clamp(1.9rem, 7vw, 2.4rem); line-height: 1.12; margin-bottom: 14px; color: var(--text-primary); }
+    .story-copy p { color: var(--text-secondary); margin-bottom: 14px; font-size: 0.94rem; font-weight: 300; }
+    .story-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+    .stat-num { font-family: "Cormorant Garamond", serif; font-size: 1.8rem; color: var(--accent-gold); line-height: 1; }
+    .stat-label { font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-top: 5px; }
+
+    .menu-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 28px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .menu-tabs::-webkit-scrollbar { display: none; }
+    .menu-tab {
+      position: relative;
+      flex: 0 0 auto;
+      padding: 9px 18px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      border: 1.5px solid #d4af37;
+      background: transparent;
+    }
+    .menu-tab.active {
+      background: var(--accent-gold-soft);
+    }
+
+    .menu-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .menu-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .menu-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+    .menu-item-name { font-family: "Cormorant Garamond", serif; font-size: 1.4rem; color: var(--text-primary); }
+    .menu-price { font-family: "Cormorant Garamond", serif; font-size: 1.2rem; font-weight: 600; color: var(--accent-gold); white-space: nowrap; }
+    .menu-desc { font-size: 0.88rem; color: var(--text-secondary); font-weight: 300; margin-bottom: 10px; }
+    .menu-meta { display: flex; align-items: center; gap: 10px; font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
+    .badge-veg { color: #4f9a65; }
+    .badge-nonveg { color: var(--accent-spice); }
+
+    .parallax-banner {
+      position: relative;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      text-align: center;
+      padding: 64px 20px;
+    }
+    .banner-bg { position: absolute; inset: -10% 0; z-index: 0; will-change: transform; }
+    .banner-bg img { filter: var(--photo-filter); }
+    .banner-vignette { position: absolute; inset: 0; z-index: 1; background: var(--vignette-hero); box-shadow: var(--vignette-inset); pointer-events: none; }
+    .banner-content { position: relative; z-index: 2; max-width: 480px; }
+    .banner-content h2 { font-size: clamp(2rem, 8.5vw, 2.8rem); color: var(--text-primary); margin-bottom: 12px; }
+    .banner-content p { color: var(--text-secondary); margin-bottom: 24px; font-weight: 300; font-size: 0.94rem; }
+
+    .reservation-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 24px 18px;
+      box-shadow: var(--shadow-card);
+    }
+    .form-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 20px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-gold); }
+    /* 16px font-size prevents iOS Safari auto-zoom on focus */
+    .form-group input, .form-group select {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 16px;
+      outline: none;
+    }
+    .form-group input:focus, .form-group select:focus { border-color: var(--accent-gold); }
+
+    .seat-trigger-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1.5px dashed #d4af37;
+      background: rgba(212, 175, 55, 0.06);
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    .seat-picked-label { font-size: 0.9rem; color: var(--text-primary); }
+    .seat-picked-label strong { color: var(--accent-gold); }
+
+    /* =========================================================================
+       6. BOTTOM-SHEET MODALS (CUSTOMER & MANAGER SEAT CONFIGURATION)
+    ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10500;
+      background: rgba(6, 4, 3, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    .modal-backdrop.open { opacity: 1; visibility: visible; }
+
+    .royal-postcard {
+      width: 100%;
+      max-height: 88svh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--bg-card);
+      border-top: 2px solid #d4af37;
+      border-left: 1px solid rgba(212, 175, 55, 0.35);
+      border-right: 1px solid rgba(212, 175, 55, 0.35);
+      border-radius: 22px 22px 0 0;
+      padding: 22px 18px calc(24px + env(safe-area-inset-bottom));
+      box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.65);
+      transform: translateY(100%);
+      transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .modal-backdrop.open .royal-postcard { transform: translateY(0); }
+
+    .sheet-handle {
+      width: 42px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-subtle);
+      margin: 0 auto 14px;
+    }
+    .postcard-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .postcard-title { font-family: "Cormorant Garamond", serif; font-size: 1.7rem; color: var(--accent-gold); line-height: 1.1; }
+    .postcard-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 1.1rem;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .seat-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; font-size: 0.74rem; color: var(--text-secondary); }
+    .legend-dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+    .legend-dot.avail { background: #d4af37; }
+    .legend-dot.occ { background: #5a1c24; border: 1px solid #8a303c; }
+    .legend-dot.sel { background: #2e7d4f; border: 1px solid #4cc37b; }
+
+    .seat-section-title { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted); margin: 14px 0 8px; }
+    .seat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+    .seat-btn {
+      min-height: 56px;
+      padding: 10px 6px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-align: center;
+      transition: transform 0.15s ease;
+    }
+    .seat-btn:active:not(:disabled) { transform: scale(0.96); }
+    .seat-btn.available {
+      background: linear-gradient(145deg, #d4af37, #b98f21);
+      color: #16110b;
+      border: 1px solid #f0d06b;
+    }
+    .seat-btn.occupied {
+      background: linear-gradient(145deg, #5a1c24, #3d1218);
+      color: #d8b7bc;
+      border: 1px solid #7d2c36;
+      opacity: 0.92;
+    }
+    .seat-btn.selected {
+      background: linear-gradient(145deg, #2e7d4f, #205c39);
+      color: #f2fff7;
+      border: 1.5px solid #63e094;
+      box-shadow: 0 0 14px rgba(46, 125, 79, 0.5);
+    }
+    .seat-cap { display: block; font-size: 0.64rem; font-weight: 400; opacity: 0.88; margin-top: 2px; }
+
+    .footer {
+      padding: 36px 18px calc(28px + env(safe-area-inset-bottom));
+      background: var(--bg-primary);
+      border-top: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+    .footer p { color: var(--text-muted); font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <!-- FLOATING DAY / NIGHT SWITCH -->
+  <button type="button" class="floating-theme-toggle" id="themeToggleBtn" aria-label="Toggle Day and Night mode">
+    <span class="toggle-thumb"></span>
+    <span class="toggle-option opt-day">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+      </svg>
+      Day
+    </span>
+    <span class="toggle-option opt-night">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+      Night
+    </span>
+  </button>
+
+  <!-- MOBILE HEADER -->
+  <header class="navbar">
+    <a href="#hero" class="brand">
+      <span class="brand-mark">S</span>
+      <span class="brand-text">
+        <span class="brand-name">Saffron &amp; Sea</span>
+        <span class="brand-sub">Kala Ghoda · Mumbai</span>
+      </span>
+    </a>
+    <button type="button" class="hamburger-btn" id="hamburgerBtn" aria-label="Open menu" aria-expanded="false">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+  </header>
+
+  <!-- SLIDE-DOWN MOBILE DRAWER -->
+  <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile navigation">
+    <a href="#story">Heritage</a>
+    <a href="#menu">Menu</a>
+    <a href="#chefs-table">Chef's Table</a>
+    <a href="#reserve">Order &amp; Reserve</a>
+    <button type="button" id="openManagerBtn">Seat Configuration</button>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main>
+    <section class="hero" id="hero">
+      <div class="hero-bg-wrap" data-parallax="0.14">
+        <img class="hero-bg-img" src="https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1200&q=80" alt="Contemporary Indian fine dining table in Mumbai" />
+      </div>
+      <div class="hero-vignette"></div>
+      <div class="hero-content">
+        <span class="eyebrow">Contemporary Coastal &amp; Royal Indian Cuisine</span>
+        <h1>Where <em>Spice</em> Meets the Arabian Sea</h1>
+        <p class="hero-desc">
+          Inside a restored 1920s heritage building in Kala Ghoda, Mumbai, Saffron &amp; Sea
+          reimagines heirloom Indian recipes with open-fire precision and coastal grace.
+        </p>
+        <div class="hero-actions">
+          <a href="#reserve" class="btn-primary">Choose Seat &amp; Order</a>
+          <a href="#menu" class="btn-outline">Explore Menu</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="story">
+      <div class="container story-grid">
+        <div class="story-media">
+          <div class="photo-card">
+            <img src="https://images.unsplash.com/photo-1596797038530-2c107229654b?auto=format&fit=crop&w=700&q=80" alt="Slow-cooked Indian curry with aromatic spices" />
+            <div class="photo-vignette"></div>
+          </div>
+          <div class="photo-card offset">
+            <img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=700&q=80" alt="Warm ambient dining room" />
+            <div class="photo-vignette"></div>
+          </div>
+        </div>
+        <div class="story-copy">
+          <span class="eyebrow">Our Story</span>
+          <h2>Crafted Over Embers, Inspired by the Coast</h2>
+          <p>
+            Every spice is roasted in small batches each morning—Kashmiri saffron, Tellicherry
+            peppercorns, smoked Kokum from the Konkan coast, and hand-churned ghee from Maharashtra.
+          </p>
+          <p>
+            Reserve directly from our live 24-seat floor plan and enjoy coastal Indian fine dining
+            in the heart of Kala Ghoda.
+          </p>
+          <div class="story-stats">
+            <div><div class="stat-num">14</div><div class="stat-label">Regional Spices</div></div>
+            <div><div class="stat-num">1926</div><div class="stat-label">Heritage Arch</div></div>
+            <div><div class="stat-num">24</div><div class="stat-label">Live Seats</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="menu">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Tasting &amp; À La Carte</span>
+          <h2 class="section-title">Signature Menu</h2>
+          <p class="section-subtitle">Curated small plates, charcoal-kissed mains, and artisanal desserts priced in INR.</p>
+        </div>
+        <div class="menu-tabs" role="tablist">
+          <button class="menu-tab active" data-category="all">All</button>
+          <button class="menu-tab" data-category="starters">Small Plates</button>
+          <button class="menu-tab" data-category="mains">Mains</button>
+          <button class="menu-tab" data-category="desserts">Desserts</button>
+        </div>
+        <div class="menu-grid" id="menuGrid"></div>
+      </div>
+    </section>
+
+    <section class="parallax-banner" id="chefs-table">
+      <div class="banner-bg" data-parallax="0.10">
+        <img src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80" alt="Intimate Chef's Table dining ambiance" />
+      </div>
+      <div class="banner-vignette"></div>
+      <div class="banner-content">
+        <span class="eyebrow">Eight-Seat Counter</span>
+        <h2>The Chef’s Table Experience</h2>
+        <p>An intimate nine-course tasting journey hosted directly beside the copper tandoor.</p>
+        <a href="#reserve" class="btn-primary">Book Tasting Menu · ₹4,800</a>
+      </div>
+    </section>
+
+    <section class="section" id="reserve">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Live Ordering &amp; Seating</span>
+          <h2 class="section-title">Reserve &amp; Order</h2>
+          <p class="section-subtitle">14 Rope Walk Lane, Kala Ghoda, Fort, Mumbai · Orders notify management instantly.</p>
+        </div>
+
+        <div class="reservation-box">
+          <div class="seat-trigger-bar">
+            <div class="seat-picked-label">
+              Selected Seat: <strong id="selectedSeatDisplay">None selected yet</strong>
+            </div>
+            <button type="button" class="btn-outline" id="openSeatModalBtn">
+              Open Seat Configuration
+            </button>
+          </div>
+
+          <form id="reservationForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="resName">Full Name</label>
+                <input type="text" id="resName" placeholder="Aarav Mehta" required />
+              </div>
+              <div class="form-group">
+                <label for="resPhone">Phone</label>
+                <input type="tel" id="resPhone" placeholder="+91 98200 00000" required />
+              </div>
+              <div class="form-group">
+                <label for="resEmail">Email</label>
+                <input type="email" id="resEmail" placeholder="guest@example.com" required />
+              </div>
+              <div class="form-group">
+                <label for="resDish">Signature Dish</label>
+                <select id="resDish">
+                  <option value="Chef's Tasting Menu|4800">Chef's Tasting Menu — ₹4,800</option>
+                  <option value="Kokum Smoked Scallops|1250">Kokum Smoked Scallops — ₹1,250</option>
+                  <option value="Truffle Ghee Galouti|780">Truffle Ghee Galouti — ₹780</option>
+                  <option value="Malabar Lobster Moilee|2450">Malabar Lobster Moilee — ₹2,450</option>
+                  <option value="24-Hour Dal Saffron|920">24-Hour Dal Saffron — ₹920</option>
+                  <option value="Charred Lamb Nihari|1680">Charred Lamb Nihari — ₹1,680</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="resNotes">Special Requests</label>
+                <input type="text" id="resNotes" placeholder="Spice preference, anniversary, Jain option..." />
+              </div>
+            </div>
+            <button type="submit" class="btn-primary" id="submitOrderBtn" style="width:100%;">
+              Place Order &amp; Lock Seat
+            </button>
+            <p id="resConfirmation" style="margin-top:14px;text-align:center;color:var(--accent-gold);font-size:0.88rem;display:none;"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>© 2026 Saffron &amp; Sea · Kala Ghoda, Mumbai. Crafted with spice &amp; precision.</p>
+    </footer>
+  </main>
+
+  <!-- CUSTOMER SEAT CONFIGURATION BOTTOM SHEET -->
+  <div class="modal-backdrop" id="seatModalBackdrop">
+    <div class="royal-postcard" role="dialog" aria-modal="true" aria-labelledby="seatModalTitle">
+      <div class="sheet-handle"></div>
+      <div class="postcard-header">
+        <div>
+          <span class="eyebrow" style="margin-bottom:4px;">Saffron &amp; Sea</span>
+          <h3 class="postcard-title" id="seatModalTitle">Royal Seat Configuration</h3>
+        </div>
+        <button type="button" class="postcard-close" id="closeSeatModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="seat-legend">
+        <span><span class="legend-dot avail"></span>Available</span>
+        <span><span class="legend-dot occ"></span>Occupied</span>
+        <span><span class="legend-dot sel"></span>Selected</span>
+      </div>
+      <div id="customerSeatContainer">
+        <p style="color:var(--text-secondary);font-size:0.9rem;">Loading live seats from Google Sheets...</p>
+      </div>
+      <div style="margin-top:20px;">
+        <button type="button" class="btn-primary" id="confirmSeatBtn" style="width:100%;">Confirm Seat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MANAGER SEAT RELEASE BOTTOM SHEET -->
+  <div class="modal-backdrop" id="managerModalBackdrop">
+    <div class="royal-postcard" role="dialog" aria-modal="true" aria-labelledby="managerModalTitle">
+      <div class="sheet-handle"></div>
+      <div class="postcard-header">
+        <div>
+          <span class="eyebrow" style="margin-bottom:4px;">Manager Access</span>
+          <h3 class="postcard-title" id="managerModalTitle">Seat Configuration</h3>
+        </div>
+        <button type="button" class="postcard-close" id="closeManagerModalBtn" aria-label="Close">✕</button>
+      </div>
+
+      <div id="managerAuthView">
+        <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:14px;">
+          Enter your manager passkey to unlock occupied seat release.
+        </p>
+        <div class="form-group" style="margin-bottom:16px;">
+          <label for="managerPasskeyInput">Passkey</label>
+          <input type="password" id="managerPasskeyInput" placeholder="Enter passkey..." />
+        </div>
+        <button type="button" class="btn-primary" id="unlockManagerBtn" style="width:100%;">Unlock Panel</button>
+        <p id="managerAuthMsg" style="margin-top:10px;color:#e06c75;font-size:0.85rem;display:none;"></p>
+      </div>
+
+      <div id="managerSeatsView" style="display:none;">
+        <p style="color:var(--text-secondary);font-size:0.86rem;margin-bottom:12px;">
+          Tap any <strong>dark maroon (Occupied)</strong> seat to release it back to Available.
+        </p>
+        <div id="managerSeatContainer"></div>
+        <p id="managerActionMsg" style="margin-top:12px;color:var(--accent-gold);font-size:0.86rem;display:none;"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. LIVE BACKEND CONNECTION (GOOGLE APPS SCRIPT WEB APP)
+    ========================================================================= */
+    const SCRIPT_URL =
+      "https://script.google.com/macros/s/AKfycbw4Vpzj4tQS63vtDGq6Wm4Ky3I75ijE0B_bmtMd4JRC_cM2sh9LNPZezan8cO5NpYqb/exec";
+    let liveSeats = [];
+    let selectedSeatNo = "";
+    let unlockedPasskey = "";
+
+    async function fetchSeats() {
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=getSeats`);
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.seats)) {
+          liveSeats = data.seats;
+          renderSeatGrids();
+        }
+      } catch (err) {
+        console.error("Failed to fetch seats:", err);
+      }
+    }
+
+    function renderSeatGrids() {
+      const sections = ["Royal Arch", "Arabian View", "Chef's Table"];
+
+      const custWrap = document.getElementById("customerSeatContainer");
+      custWrap.innerHTML = sections
+        .map((sec) => {
+          const group = liveSeats.filter((s) => s.section === sec);
+          if (!group.length) return "";
+          return `
+            <div class="seat-section-title">${sec}</div>
+            <div class="seat-grid">
+              ${group
+                .map((seat) => {
+                  const isOcc = seat.status === "Occupied";
+                  const isSel = !isOcc && seat.seatNo === selectedSeatNo;
+                  const cls = isOcc ? "occupied" : isSel ? "selected" : "available";
+                  return `
+                    <button type="button" class="seat-btn ${cls}" ${isOcc ? "disabled" : ""} data-seat="${seat.seatNo}">
+                      ${seat.seatNo}
+                      <span class="seat-cap">${isOcc ? "Occupied" : `${seat.capacity} Guests`}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          `;
+        })
+        .join("");
+
+      custWrap.querySelectorAll(".seat-btn.available, .seat-btn.selected").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedSeatNo = btn.dataset.seat;
+          document.getElementById("selectedSeatDisplay").textContent = selectedSeatNo;
+          renderSeatGrids();
+        });
+      });
+
+      const mgrWrap = document.getElementById("managerSeatContainer");
+      mgrWrap.innerHTML = sections
+        .map((sec) => {
+          const group = liveSeats.filter((s) => s.section === sec);
+          if (!group.length) return "";
+          return `
+            <div class="seat-section-title">${sec}</div>
+            <div class="seat-grid">
+              ${group
+                .map((seat) => {
+                  const isOcc = seat.status === "Occupied";
+                  return `
+                    <button type="button" class="seat-btn ${isOcc ? "occupied" : "available"}" ${!isOcc ? "disabled" : ""} data-release="${seat.seatNo}">
+                      ${seat.seatNo}
+                      <span class="seat-cap">${isOcc ? "Uncheck ✕" : "Available"}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          `;
+        })
+        .join("");
+
+      mgrWrap.querySelectorAll("[data-release]").forEach((btn) => {
+        if (btn.disabled) return;
+        btn.addEventListener("click", async () => {
+          const seatNo = btn.dataset.release;
+          const msg = document.getElementById("managerActionMsg");
+          msg.style.display = "block";
+          msg.textContent = `Releasing seat ${seatNo}...`;
+          try {
+            const res = await fetch(SCRIPT_URL, {
+              method: "POST",
+              body: JSON.stringify({
+                action: "releaseSeat",
+                passkey: unlockedPasskey,
+                seatNo,
+              }),
+            });
+            const data = await res.json();
+            if (data.ok) {
+              msg.textContent = `Seat ${seatNo} unchecked and is now Available!`;
+              await fetchSeats();
+            } else {
+              msg.textContent = data.error || "Could not release seat.";
+            }
+          } catch (err) {
+            msg.textContent = "Network error while releasing seat.";
+          }
+        });
+      });
+    }
+
+    /* =========================================================================
+       2. MOBILE DRAWER & MODALS
+    ========================================================================= */
+    const hamburgerBtn = document.getElementById("hamburgerBtn");
+    const mobileDrawer = document.getElementById("mobileDrawer");
+    const seatModal = document.getElementById("seatModalBackdrop");
+    const managerModal = document.getElementById("managerModalBackdrop");
+
+    function closeDrawer() {
+      hamburgerBtn.classList.remove("open");
+      hamburgerBtn.setAttribute("aria-expanded", "false");
+      mobileDrawer.classList.remove("open");
+    }
+
+    hamburgerBtn.addEventListener("click", () => {
+      const isOpen = mobileDrawer.classList.toggle("open");
+      hamburgerBtn.classList.toggle("open", isOpen);
+      hamburgerBtn.setAttribute("aria-expanded", String(isOpen));
+    });
+
+    mobileDrawer.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", closeDrawer);
+    });
+
+    document.getElementById("openSeatModalBtn").addEventListener("click", () => {
+      seatModal.classList.add("open");
+      fetchSeats();
+    });
+    document.getElementById("closeSeatModalBtn").addEventListener("click", () => seatModal.classList.remove("open"));
+    document.getElementById("confirmSeatBtn").addEventListener("click", () => seatModal.classList.remove("open"));
+    seatModal.addEventListener("click", (e) => { if (e.target === seatModal) seatModal.classList.remove("open"); });
+
+    document.getElementById("openManagerBtn").addEventListener("click", () => {
+      closeDrawer();
+      managerModal.classList.add("open");
+    });
+    document.getElementById("closeManagerModalBtn").addEventListener("click", () => managerModal.classList.remove("open"));
+    managerModal.addEventListener("click", (e) => { if (e.target === managerModal) managerModal.classList.remove("open"); });
+
+    document.getElementById("unlockManagerBtn").addEventListener("click", async () => {
+      const key = document.getElementById("managerPasskeyInput").value.trim();
+      const authMsg = document.getElementById("managerAuthMsg");
+      authMsg.style.display = "none";
+
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "verifyManager", passkey: key }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          unlockedPasskey = key;
+          document.getElementById("managerAuthView").style.display = "none";
+          document.getElementById("managerSeatsView").style.display = "block";
+          await fetchSeats();
+        } else {
+          authMsg.textContent = "Incorrect passkey.";
+          authMsg.style.display = "block";
+        }
+      } catch (err) {
+        authMsg.textContent = "Connection error. Check Apps Script deployment.";
+        authMsg.style.display = "block";
+      }
+    });
+
+    /* Order Submit */
+    document.getElementById("reservationForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const conf = document.getElementById("resConfirmation");
+      conf.style.display = "block";
+
+      if (!selectedSeatNo) {
+        conf.textContent = "Please open Seat Configuration and select an available golden seat first.";
+        return;
+      }
+
+      const [dishName, dishPrice] = document.getElementById("resDish").value.split("|");
+      const btn = document.getElementById("submitOrderBtn");
+      btn.disabled = true;
+      conf.textContent = "Placing order & sending email to management...";
+
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "placeOrder",
+            seatNo: selectedSeatNo,
+            customerName: document.getElementById("resName").value.trim(),
+            phone: document.getElementById("resPhone").value.trim(),
+            email: document.getElementById("resEmail").value.trim(),
+            items: dishName,
+            totalInr: Number(dishPrice),
+            notes: document.getElementById("resNotes").value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          conf.textContent = `Order ${data.orderId} confirmed for Seat ${data.seatNo}! Management notified via email.`;
+          selectedSeatNo = "";
+          document.getElementById("selectedSeatDisplay").textContent = "None selected yet";
+          document.getElementById("reservationForm").reset();
+          await fetchSeats();
+        } else {
+          conf.textContent = data.error || "Order failed.";
+        }
+      } catch (err) {
+        conf.textContent = "Network error while placing order.";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    /* =========================================================================
+       3. MENU DATA
+    ========================================================================= */
+    const MENU_ITEMS = [
+      { name: "Kokum Smoked Scallops", price: "₹1,250", category: "starters", diet: "nonveg", spice: "Medium", desc: "Pan-seared sea scallops finished with Konkan kokum butter, charred garlic foam, and crisp curry leaf." },
+      { name: "Truffle Ghee Galouti", price: "₹780", category: "starters", diet: "veg", spice: "Mild", desc: "Melt-in-mouth smoked jackfruit and mushroom kebab on saffron warqi paratha with black truffle ghee." },
+      { name: "Malabar Lobster Moilee", price: "₹2,450", category: "mains", diet: "nonveg", spice: "Mild", desc: "Butter-poached rock lobster simmered in turmeric coconut velvet, ginger juliennes, and green chili oil." },
+      { name: "24-Hour Dal Saffron", price: "₹920", category: "mains", diet: "veg", spice: "Mild", desc: "Slow-simmered black urad lentils finished over live embers with white butter and toasted fenugreek." },
+      { name: "Charred Lamb Nihari", price: "₹1,680", category: "mains", diet: "nonveg", spice: "Warm", desc: "Twelve-hour braised shank glazed in bone-marrow jus, rosewater, and crispy golden shallots." },
+      { name: "Cardamom Jaggery Mille-Feuille", price: "₹690", category: "desserts", diet: "veg", spice: "Sweet", desc: "Caramelized puff pastry layered with palm-jaggery diplomat cream, saffron pearls, and pistachio praline." },
+    ];
+
+    function renderMenu(category = "all") {
+      const grid = document.getElementById("menuGrid");
+      const items = category === "all" ? MENU_ITEMS : MENU_ITEMS.filter((i) => i.category === category);
+      grid.innerHTML = items.map((item) => `
+        <article class="menu-card">
+          <div class="menu-card-top">
+            <h3 class="menu-item-name">${item.name}</h3>
+            <span class="menu-price">${item.price}</span>
+          </div>
+          <p class="menu-desc">${item.desc}</p>
+          <div class="menu-meta">
+            <span class="${item.diet === "veg" ? "badge-veg" : "badge-nonveg"}">● ${item.diet === "veg" ? "Vegetarian" : "Coastal / Royal"}</span>
+            <span>·</span>
+            <span>Spice: ${item.spice}</span>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    /* =========================================================================
+       4. THEME & LIGHTWEIGHT MOBILE PARALLAX
+    ========================================================================= */
+    const htmlEl = document.documentElement;
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+
+    function applyTheme(theme) {
+      htmlEl.setAttribute("data-theme", theme);
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute("content", theme === "day" ? "#faf5ec" : "#0b0908");
+      localStorage.setItem("saffron-theme", theme);
+    }
+
+    themeToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      applyTheme(htmlEl.getAttribute("data-theme") === "night" ? "day" : "night");
+    });
+
+    document.querySelectorAll(".menu-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".menu-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        renderMenu(tab.dataset.category);
+      });
+    });
+
+    function updateParallax() {
+      const scrollY = window.scrollY;
+      document.querySelectorAll("[data-parallax]").forEach((el) => {
+        const speed = parseFloat(el.dataset.parallax) || 0;
+        el.style.transform = `translate3d(0, ${scrollY * speed}px, 0)`;
+      });
+    }
+
+    /* =========================================================================
+       5. INITIALIZATION
+    ========================================================================= */
+    applyTheme(localStorage.getItem("saffron-theme") || "night");
+    renderMenu("all");
+    updateParallax();
+    fetchSeats();
+    window.addEventListener("scroll", updateParallax, { passive: true });
+    window.addEventListener("resize", updateParallax);
+  </script>
+</body>
+</html>
+```
