@@ -109,3 +109,5 @@ body:is(.opening,.idle,.embed,.desktop) #chatToggle{display:none!important}
 #pdfLog .pdfQuestion,#pdfLog .pdfAnswer{padding:10px 12px;border:1px solid #ffffff22;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 #pdfLog .pdfQuestion{background:#ffffff0b;align-self:flex-end;max-width:90%}
 #pdfLog .pdfAnswer{background:#0b263a;align-self:stretch}
+#echoChat #faceCheckStatus{flex:1 1 100%;font-size:11px;color:var(--chat-muted);line-height:1.35}
+#echoChat #faceCheckStatus:empty{display:none}

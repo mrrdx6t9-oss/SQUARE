@@ -66,3 +66,30 @@ The native host uses Windows System.Speech with the installed English desktop re
 Windows requires a usable microphone, Windows desktop microphone permissions and an installed English System.Speech recognition language with dictation support. If unavailable, use the normal text input. A spoken result may be inaccurate; always review it before sending, particularly for account or provider operations.
 
 Tests cover protocol bounds, cancellation, late result rejection, no automatic submission, unsupported web and overlay contexts, native confirmation, exclusive wake-word microphone handoff and restart, plus PowerShell parser validation on Windows CI. Real microphone and recognition accuracy must still be checked on the owner's physical Windows device.
+
+## Part 2.1 — Eyes webcam diagnostic
+
+From the full native Echo companion, open Chat and click **Check camera**.
+Confirm the native prompt; in the diagnostic window choose **Start preview**.
+The mirrored preview marks the largest detected face in green, other
+detected faces in cyan, and displays a face count (up to four). A landmark
+model is loaded from the existing local MediaPipe assets. This approximate
+face-presence check is independent of the optional wake-camera permission
+and does not infer expression, mood or identity. It sends nothing to Brain,
+Vault, Supabase or any external service. No images are saved. Only include
+people who agree to be on camera.
+
+Stop the camera or close the window; focus loss, hiding, navigation or app
+exit also ends the session. A host-enforced 30-second window lifetime
+includes startup time. A new diagnostic requires fresh consent. Wake and
+Ears requests cannot overlap the camera check. Normal wake sampling retains
+its previous behavior. The public browser preview has no diagnostic camera
+access. Run `npm run assets` to prepare the existing local vision bundle;
+the diagnostic does not require the Python emotion ONNX model.
+
+The original OpenCV test remains available from the repository root with
+`python eyes/face_detect.py` in a correctly configured Python environment.
+Its standalone window and its original dependencies remain unchanged.
+The new UI is tested using simulated capture and Electron IPC; physically
+test the native camera, model loading, preview tracking and physical camera
+indicator on Windows before release.

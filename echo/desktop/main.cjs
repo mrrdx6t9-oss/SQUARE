@@ -15,6 +15,8 @@ const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
 let cameraTimer, endTimer, readyTimer;
 let earsPending=false, earsIntent=0, wakePause=false;
+const FACE_CHECK_URL='square://app/eyes-check.html',FACE_CHECK_MS=30000;
+let faceCheck=null,faceCheckPending=false,faceCheckIntent=0;
 let brainIntent=0, brainConsentPending=false,pdfIntent=0,pdfConsentPending=false;
 const brain=createBrainSession({onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('brain-reset',data);}});
 const pdf=createBrainSession({pdf:true,timeoutMs:65000,onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('pdf-reset',data);}});
@@ -43,7 +45,7 @@ function powershell(script,args=[]){
 }
 function stopListener(){const old=listener;listener=null;if(old&&!old.killed)old.kill();}
 function arm(){
-  if(quitting||!settings.enabled||active||listener||earsPending||wakePause||ears.state().busy||ears.state().blocked)return;
+  if(quitting||!settings.enabled||active||listener||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return;
   if(!win()){sendStatus('Wake word requires Windows. Use Test Echo on this device.');return;}
   sendStatus('Starting local speech recognizer…');
   const child=listener=powershell('reco.ps1');let buffer='', reported=false;
@@ -70,7 +72,7 @@ function cancelEars(){const pending=earsPending;earsIntent++;return ears.cancel(
 async function startEars(event){
   if(!legacyPage(event)||!win())return earsFailure('unavailable');
   if(ears.state().blocked)return earsFailure('blocked');
-  if(quitting||active||earsPending||wakePause||ears.state().busy)return earsFailure('busy');
+  if(quitting||active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy)return earsFailure('busy');
   earsPending=true;const intent=++earsIntent;
   try{
     const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Start listening'],defaultId:0,cancelId:0,message:'Use your microphone for one short phrase?',detail:'Ears uses the Windows local speech recognizer. Audio is not recorded to a file or sent to a server. Review the text before sending it to Chat or running a tool. Listening ends when the phrase is recognized, after a timeout, or when cancelled.'});
@@ -103,7 +105,7 @@ function loadOverlay(){
   overlay.loadURL('square://app/echo.html?companion=1&echo='+settings.companion).catch(()=>{if(active)finish();});
 }
 function wake(source){
-  if(quitting||active||earsPending||wakePause||ears.state().busy||ears.state().blocked)return false;
+  if(quitting||active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return false;
   if(source==='voice'&&!settings.enabled)return false;
   stopListener();
   if(!overlay||overlay.isDestroyed())loadOverlay();
@@ -143,6 +145,36 @@ function finish(){
   sendStatus(settings.enabled?'Resuming listening…':'Off');arm();
 }
 function cancelRequestedEyes(){if(active?.source==='eyes')finish();}
+// A separate, bounded native diagnostic: no expression scores, files or camera bytes cross IPC.
+function cancelFaceCheck(){
+  faceCheckIntent++;
+  if(faceCheck&&!faceCheck.isDestroyed())faceCheck.destroy();
+}
+async function startFaceCheck(event,args){
+  if(args.length||!legacyPage(event)||quitting)return {ok:false,text:'Face check is available only in full desktop Echo.'};
+  if(active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||brainConsentPending||pdfConsentPending)return {ok:false,text:'Echo is busy. Finish the current activity first.'};
+  faceCheckPending=true;const intent=++faceCheckIntent;
+  try{
+    const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Open camera check'],defaultId:0,cancelId:0,message:'Run a local webcam face check?',detail:'One camera-only preview for up to 30 seconds, including startup. Face boxes are estimated on this device. No recognition of identity, expression or mood, no microphone, no images or results saved or sent. Only include people who agree to be on camera. Closing the window stops the check. This does not enable wake-word camera sampling.'});
+    if(decision.response!==1||intent!==faceCheckIntent||quitting||!legacyPage(event)||active||ears.state().busy)return {ok:false,text:'Camera check cancelled.'};
+    stopListener();
+    const w=faceCheck=new BrowserWindow({parent:main,modal:true,width:660,height:610,minWidth:420,minHeight:470,show:false,backgroundColor:'#071426',title:'SQUARE · Eyes',webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    const timer=setTimeout(()=>{if(faceCheck===w&&!w.isDestroyed())w.destroy();},FACE_CHECK_MS);
+    w.on('closed',()=>{clearTimeout(timer);if(faceCheck===w){faceCheck=null;if(!quitting)arm();}});
+    w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    w.webContents.on('will-navigate',e=>e.preventDefault());
+    w.webContents.on('render-process-gone',()=>{if(!w.isDestroyed())w.destroy();});
+    w.on('hide',()=>{if(!w.isDestroyed())w.destroy();});
+    w.on('blur',()=>{if(!w.isDestroyed())w.destroy();});
+    w.once('ready-to-show',()=>{if(faceCheck===w&&!w.isDestroyed())w.show();});
+    w.loadURL(FACE_CHECK_URL).catch(()=>{if(!w.isDestroyed())w.destroy();});
+    return {ok:true};
+  }catch{cancelFaceCheck();return {ok:false,text:'Could not open the camera check.'};}
+  finally{faceCheckPending=false;if(!faceCheck&&!quitting)arm();}
+}
+function faceCheckPermission(w,permission,details){
+  return !!(faceCheck&&!faceCheck.isDestroyed()&&w===faceCheck.webContents&&permission==='media'&&details?.isMainFrame===true&&details.requestingUrl===FACE_CHECK_URL);
+}
 function createMain(){
   main=new BrowserWindow({width:1000,height:780,minWidth:380,minHeight:620,show:false,backgroundColor:'#070e20',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   main.webContents.setWindowOpenHandler(({url})=>{
@@ -157,17 +189,17 @@ function createMain(){
     return {action:'deny'};
   });
   main.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('square://app/'))e.preventDefault();});
-  main.webContents.on('did-start-navigation',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
-  main.webContents.on('render-process-gone',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
-  main.on('hide',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
+  main.webContents.on('did-start-navigation',()=>{cancelEars();resetBrain();cancelRequestedEyes();cancelFaceCheck();});
+  main.webContents.on('render-process-gone',()=>{cancelEars();resetBrain();cancelRequestedEyes();cancelFaceCheck();});
+  main.on('hide',()=>{cancelEars();resetBrain();cancelRequestedEyes();cancelFaceCheck();});
   main.on('blur',()=>{if(ears.state().busy)cancelEars();});
-  main.on('close',e=>{cancelEars();resetBrain();cancelRequestedEyes();if(!quitting){e.preventDefault();main.hide();}});
+  main.on('close',e=>{cancelEars();resetBrain();cancelRequestedEyes();cancelFaceCheck();if(!quitting){e.preventDefault();main.hide();}});
   main.once('ready-to-show',()=>main.show());main.loadURL('square://app/index.html');
 }
 function configure(data){
   if(!data||typeof data!=='object')return snapshot();
   if(typeof data.companion==='string'&&['boy','girl'].includes(data.companion)&&data.companion!==settings.companion){
-    resetBrain();finish();settings.companion=data.companion;persist();loadOverlay();
+    resetBrain();cancelFaceCheck();finish();settings.companion=data.companion;persist();loadOverlay();
   }
   if(typeof data.voice==='boolean')settings.voice=data.voice;
   if(typeof data.camera==='boolean'){settings.camera=data.camera;if(active&&!settings.camera)finish();}
@@ -193,11 +225,12 @@ app.whenReady().then(()=>{
     const file=path.resolve(ROOT,rel);if(!file.startsWith(ROOT+path.sep))return new Response('Forbidden',{status:403});
     return net.fetch(pathToFileURL(file).href);
   });
-  session.defaultSession.setPermissionRequestHandler((wc,permission,cb,details)=>cb(allowedMedia(wc,permission,details.mediaTypes)));
-  session.defaultSession.setPermissionCheckHandler((wc,permission,_origin,details)=>!!(active?.camera&&!active.result&&overlay&&!overlay.isDestroyed()&&wc===overlay.webContents&&permission==='media'&&details.mediaType==='video'));
+  session.defaultSession.setPermissionRequestHandler((wc,permission,cb,details)=>cb(allowedMedia(wc,permission,details.mediaTypes)||(faceCheckPermission(wc,permission,details)&&Array.isArray(details.mediaTypes)&&details.mediaTypes.length===1&&details.mediaTypes[0]==='video')));
+  session.defaultSession.setPermissionCheckHandler((wc,permission,_origin,details)=>!!(details.mediaType==='video'&&((active?.camera&&!active.result&&overlay&&!overlay.isDestroyed()&&wc===overlay.webContents&&permission==='media')||faceCheckPermission(wc,permission,details))));
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('eyes-check',(event,...args)=>startFaceCheck(event,args));
   ipcMain.handle('eyes-sample',event=>{
     if(!legacyPage(event)||quitting)return {ok:false,text:'Eyes is available only in full desktop Echo.'};
     if(!settings.camera)return {ok:false,text:'Enable the optional camera permission on the desktop home screen first.'};
@@ -298,5 +331,5 @@ app.whenReady().then(()=>{
   globalShortcut.register('CommandOrControl+Shift+E',()=>wake('test'));
 });
 app.on('second-instance',()=>main?.show());
-app.on('before-quit',()=>{quitting=true;cancelEars();resetBrain();legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{quitting=true;cancelFaceCheck();cancelEars();resetBrain();legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
 app.on('window-all-closed',()=>{});
