@@ -31,3 +31,42 @@ test('location retains just hemisphere and ignores closed panel callbacks',async
 test('Drive is unavailable without a public OAuth client',async()=>{
   await assert.rejects(setup({}).request('drive',()=>true),/drive/);
 });
+
+test('configured Drive requests app-data consent only and keeps no token',async()=>{
+  const ctx=setup({});
+  ctx.driveClientId=source.match(/const driveClientId="([^"]+)"/)[1];
+  assert.match(ctx.driveClientId,/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  const requested=[];
+  let config, response={access_token:'discarded-fixture'};
+  let granted=true;
+  ctx.window={google:{accounts:{oauth2:{
+    initTokenClient(options){
+      config=options;
+      return {requestAccessToken(){requested.push(options.scope);options.callback(response);}};
+    },
+    hasGrantedAllScopes(r,scope){assert.equal(r,response);assert.equal(scope,'https://www.googleapis.com/auth/drive.appdata');return granted;}
+  }}}};
+  assert.deepEqual(requested,[]);
+  assert.equal(await ctx.request('drive',()=>true),'Permission checked');
+  assert.equal(config.client_id,ctx.driveClientId);
+  assert.equal(config.include_granted_scopes,false);
+  assert.deepEqual(requested,['https://www.googleapis.com/auth/drive.appdata']);
+  granted=false;
+  await assert.rejects(ctx.request('drive',()=>true),/denied/);
+  response={error:'access_denied'};
+  await assert.rejects(ctx.request('drive',()=>true),/denied/);
+  response={};
+  await assert.rejects(ctx.request('drive',()=>true),/denied/);
+  assert.equal(Object.hasOwn(ctx,'token'),false);
+});
+
+test('Drive popup close and missing SDK remain recoverable',async()=>{
+  const ctx=setup({});
+  ctx.driveClientId='fixture';
+  ctx.window={};
+  await assert.rejects(ctx.request('drive',()=>true),/unavailable/);
+  ctx.window.google={accounts:{oauth2:{initTokenClient(options){
+    return {requestAccessToken(){options.error_callback({type:'popup_closed'});}};
+  }}}};
+  await assert.rejects(ctx.request('drive',()=>true),/denied/);
+});

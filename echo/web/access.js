@@ -1,7 +1,7 @@
 (() => {
   if (!['https:', 'http:'].includes(location.protocol) || standalone || window.top !== window) return;
   // Public Web OAuth ID only. Never include a Google client secret here.
-  const driveClientId="";
+  const driveClientId="73927625990-tj1jb34d0g65crd7do0i1bvvf0fbousv.apps.googleusercontent.com";
   if(driveClientId){
     const sdk=document.createElement("script");
     sdk.src="https://accounts.google.com/gsi/client";sdk.async=true;document.head.append(sdk);
@@ -12,7 +12,7 @@
   const items=[
     ['camera','Camera','Check camera access','#86e9ff','M3 6h11v12H3z M14 10l7-4v12l-7-4'],
     ['location','Location','Match your season','#96efbd','M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
-    ['drive','Google Drive','App data only','#ffda92','M8 3h8l6 11-4 7H6l-4-7z M8 3l6 11h8 M6 21l6-11 M10 14h4'],
+    ['drive','Google Drive','App data consent check','#ffda92','M8 3h8l6 11-4 7H6l-4-7z M8 3l6 11h8 M6 21l6-11 M10 14h4'],
     ['microphone','Microphone','Check voice access','#d0b3ff','M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6']
   ];
   gate.innerHTML=`
@@ -100,11 +100,11 @@
       const scope='https://www.googleapis.com/auth/drive.appdata';
       await new Promise((ok,no)=>{
         const client=oauth.initTokenClient({client_id:id,scope,include_granted_scopes:false,
-          callback:r=>!r.error&&oauth.hasGrantedAllScopes(r,scope)?ok():no(Error('denied')),
+          callback:r=>r?.access_token&&!r.error&&oauth.hasGrantedAllScopes(r,scope)?ok():no(Error('denied')),
           error_callback:()=>no(Error('denied'))});
         client.requestAccessToken();
       });
-      return 'App access approved';
+      return 'Permission checked';
     }
     if(!navigator.mediaDevices?.getUserMedia)throw Error('unsupported');
     const stream=await navigator.mediaDevices.getUserMedia({video:kind==='camera',audio:kind==='microphone'});
@@ -121,7 +121,7 @@
       if(!active())return;
       b.classList.add('approved');b.querySelector('.mark').textContent='✓';
       b.querySelector('small').textContent=result;
-      note.textContent=kind==='location'?'Only the hemisphere is kept for this page.':kind==='drive'?'Google approved app data access. No files were read or written.':'Check complete. Nothing was recorded or uploaded.';
+      note.textContent=kind==='location'?'Only the hemisphere is kept for this page.':kind==='drive'?'Google approved app data access. This check keeps no token and reads no files.':'Check complete. Nothing was recorded or uploaded.';
     }catch(err){
       if(!active())return;
       b.classList.remove('approved');b.querySelector('.mark').textContent='↻';
