@@ -36,3 +36,8 @@
 @media(max-width:420px){#accessGate .accessItem{padding:11px 9px;gap:6px;font-size:13px}#accessGate svg{width:17px}#accessGate .accessGrid{gap:7px}#accessGate p{font-size:13px}}
 @media(max-width:330px){#accessGate .accessGrid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#accessGate[open]{animation:none}}
+/* Before companion selection, show SQUARE rather than preselecting an avatar. */
+#accessGate .accessHalo{display:grid;place-items:center;height:100px}
+#accessGate .accessHalo i{width:48px;height:48px;border:3px solid #dcf8ff;border-radius:12px;transform:rotate(15deg);box-shadow:0 0 42px #9de9ff60}
+#accessGate .accessItem{color:#f6fbff;cursor:pointer}
+#accessGate #accessDone{border-radius:14px;cursor:pointer}

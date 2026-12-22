@@ -1,5 +1,6 @@
 (() => {
-  if (!['https:', 'http:'].includes(location.protocol) || standalone || window.top !== window) return;
+  if (!['https:', 'http:'].includes(location.protocol) || (typeof standalone!=='undefined'&&standalone) || window.top !== window) return;
+  const landing=!!document.getElementById('landingHome');
   // Public Web OAuth ID only. Never include a Google client secret here.
   const driveClientId="73927625990-tj1jb34d0g65crd7do0i1bvvf0fbousv.apps.googleusercontent.com";
   if(driveClientId){
@@ -17,8 +18,8 @@
   ];
   gate.innerHTML=`
     <div class="accessBrand"><i></i>SQUARE</div>
-    <div class="aura" aria-hidden="true"><canvas width="580" height="440"></canvas></div>
-    <h1 id="accessTitle">Meet Echo ${girl?'Girl':'Boy'}</h1>
+    ${landing?'<div class="accessHalo" aria-hidden="true"><i></i></div>':'<div class="aura" aria-hidden="true"><canvas width="580" height="440"></canvas></div>'}
+    <h1 id="accessTitle">${landing?'Your permissions':('Meet Echo '+(girl?'Girl':'Boy'))}</h1>
     <p>Choose what Echo can access. Everything is optional.</p>
     <div class="accessGrid">${items.map(([id,name,hint,ink,path])=>`
       <button class="accessItem" type="button" data-permission="${id}" style="--ink:${ink}">
@@ -33,10 +34,10 @@
   if(!driveClientId)gate.querySelector('[data-permission="drive"] small').textContent="Setup pending";
   const again=document.createElement('button');
   again.id='accessAgain';again.textContent='Echo permissions';
-  document.getElementById('controls').append(again);
+  if(!landing)document.getElementById('controls').append(again);
 
   // Use the original mood renderer as an alpha mask. No face or camera pixels.
-  const screen=gate.querySelector('canvas'),out=screen.getContext('2d');
+  const screen=gate.querySelector('canvas'),out=screen?.getContext('2d');
   const masks=[];
   function silhouette(k){
     if(masks[k])return masks[k];
@@ -76,20 +77,26 @@
     out.restore();
     if(!still)frame=requestAnimationFrame(animate);
   }
-  let epoch=0;
-  function open(){
+  let epoch=0,after=null,completed=false;
+  function open(onDone=null){
     if(gate.open)return;
-    note.textContent='Camera and microphone checks stop immediately. Location sets the hemisphere on this page only.';
-    gate.showModal();done.focus({preventScroll:true});animate(performance.now());
+    after=typeof onDone==='function'?onDone:null;completed=false;
+    note.textContent='Camera and microphone checks stop immediately. Location only sets your seasonal hemisphere.';
+    gate.showModal();done.focus({preventScroll:true});if(!landing)animate(performance.now());
   }
-  gate.onclose=()=>{epoch++;cancelAnimationFrame(frame);buttons.forEach(b=>b.disabled=false);};
-  done.onclick=()=>gate.close();
-  again.onclick=open;
+  gate.onclose=()=>{epoch++;cancelAnimationFrame(frame);buttons.forEach(b=>b.disabled=false);const next=completed?after:null;if(landing&&!completed){try{sessionStorage.removeItem('square-launch-hemisphere');}catch{}}after=null;completed=false;next?.();};
+  done.onclick=()=>{completed=true;gate.close();};
+  again.onclick=()=>open();
+  window.EchoAccess={open};
   async function request(kind,active){
     if(kind==='location'){
       if(!navigator.geolocation)throw Error('unsupported');
       const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:10000,maximumAge:300000,enableHighAccuracy:false}));
-      if(active()){latitude=pos.coords.latitude<0?-1:1;applyTheme();}
+      if(active()){
+        const hem=pos.coords.latitude<0?-1:1;
+        if(typeof landing!=='undefined'&&landing){try{sessionStorage.setItem('square-launch-hemisphere',String(hem));}catch{}}
+        else {latitude=hem;applyTheme();}
+      }
       return 'Hemisphere set';
     }
     if(kind==='drive'){
@@ -121,7 +128,7 @@
       if(!active())return;
       b.classList.add('approved');b.querySelector('.mark').textContent='✓';
       b.querySelector('small').textContent=result;
-      note.textContent=kind==='location'?'Only the hemisphere is kept for this page.':kind==='drive'?'Google approved app data access. This check keeps no token and reads no files.':'Check complete. Nothing was recorded or uploaded.';
+      note.textContent=kind==='location'?'Only the hemisphere is kept for this setup.':kind==='drive'?'Google approved app data access. This check keeps no token and reads no files.':'Check complete. Nothing was recorded or uploaded.';
     }catch(err){
       if(!active())return;
       b.classList.remove('approved');b.querySelector('.mark').textContent='↻';
@@ -135,7 +142,7 @@
       }
     }
   };
-  if(new URLSearchParams(location.search).get('access')==='1'){
+  if(!landing&&new URLSearchParams(location.search).get('access')==='1'){
     const url=new URL(location.href);url.searchParams.delete('access');history.replaceState(history.state,'',url);
     open();
   }

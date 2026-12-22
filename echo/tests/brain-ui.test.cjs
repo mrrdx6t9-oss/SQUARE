@@ -38,14 +38,14 @@ test('native AI chat has explicit consent, separate transcript and no guest or c
   assert.equal(h.asks[0].r.mode,'teacher');assert.equal(h.asks[0].r.mood,'caring');
   assert.equal(h.writes.length,0);assert.equal(h.cloud.length,0);
   h.get('brainToggle').onclick();assert.equal(h.ends.length,1);
-  await h.send('offline now');assert.equal(h.writes.length,1);
-  assert.doesNotMatch(h.writes[0][1],/AI answer/);
+  await h.send('new AI session');assert.equal(h.writes.length,0);
+  assert.equal(h.asks.length,3);
 });
-test('cancel or closing panel discards late AI responses and restores offline mode',async()=>{
+test('cancel or closing panel discards late AI responses',async()=>{
   const h=await setup();await h.get('brainToggle').onclick();
   h.delay();await h.send('private draft');assert.equal(h.get('brainCancel').hidden,false);
   h.get('brainCancel').onclick();h.resolve({ok:true,text:'late AI reply'});await flush();
-  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');assert.equal(h.get('chatInput').value,'');assert.equal(h.writes.length,0);
+  assert.equal(h.get('brainToggle').textContent,'Start AI chat');assert.equal(h.get('chatInput').value,'');assert.equal(h.writes.length,0);
   await h.get('brainToggle').onclick();h.get('echoChat').close();assert.equal(h.ends.length,2);
 });
 test('signed-in AI never writes to Supabase and account changes clear the native session',async()=>{
@@ -54,24 +54,24 @@ test('signed-in AI never writes to Supabase and account changes clear the native
   await h.send('private AI question');assert.equal(h.cloud.length,0);
   const prior=h.pdfClears();h.authChange({user:{id:'owner-two'}});await flush();assert.equal(h.pdfClears(),prior+1);
   assert.equal(h.ends.length,1);
-  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');
-  await h.send('offline account message');assert.equal(h.cloud.length,1);assert.equal(h.cloud[0].user_id,'owner-two');
+  assert.equal(h.get('brainToggle').textContent,'Start AI chat');
+  await h.send('new account AI message');assert.equal(h.cloud.length,0);
 });
-test('web chat never exposes native AI controls even if a bridge object exists',async()=>{
+test('web guest does not use the native bridge or persist a conversation',async()=>{
   const h=await setup('https:');
-  assert.equal(h.get('brainControls').hidden,true);assert.equal(h.get('brainToggle').onclick,undefined);
-  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,1);
+  assert.equal(h.get('brainControls').hidden,false);assert.equal(h.get('brainToggle').disabled,false);
+  assert.equal(h.get('chatFileButton').disabled,true);assert.equal(h.asks.length,0);assert.equal(h.writes.length,0);
 });
-test('native consent decline leaves offline chat available',async()=>{
+test('native consent decline preserves draft and sends no canned reply',async()=>{
   const h=await setup();h.deny();await h.get('brainToggle').onclick();
-  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');assert.match(h.get('chatStatus').textContent,/Consent declined/);
-  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,1);
+  assert.equal(h.get('brainToggle').textContent,'Start AI chat');assert.match(h.get('chatStatus').textContent,/Consent declined/);
+  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,0);
 });
 test('host reset clears the AI transcript and shuts down future requests until re-enabled',async()=>{
   const h=await setup();await h.get('brainToggle').onclick();
   await h.send('first');
   h.reset({id:'session-1',message:'AI session expired.'});
-  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');
+  assert.equal(h.get('brainToggle').textContent,'Start AI chat');
   assert.match(h.get('chatStatus').textContent,/expired/);
   assert.equal(h.get('chatInput').value,'');
 });
@@ -101,3 +101,4 @@ test('Eyes and manual mood changes affect only future AI turns and keep the role
  assert.ok(h.get('chatLog').children.some(e=>e.textContent.endsWith(' · Teacher · Playful')));
  assert.equal(h.ends.length,0);assert.equal(h.writes.length,0);assert.equal(h.cloud.length,0);
 });
+

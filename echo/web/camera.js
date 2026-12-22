@@ -18,10 +18,11 @@ export async function sample() {
   stop();const id=epoch;const video=document.createElement('video');video.muted=true;video.playsInline=true;
   let stream;
   try{
+    const model=await getModel();if(id!==epoch)return {scores:null,reason:'Cancelled'};
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:640},height:{ideal:480},facingMode:'user'}});
     if(id!==epoch){stream.getTracks().forEach(t=>t.stop());return {scores:null,reason:'Cancelled'};}
-    currentStream=stream;video.srcObject=stream;await video.play();
-    const model=await getModel();if(id!==epoch)return {scores:null,reason:'Cancelled'};
+    currentStream=stream;video.srcObject=stream;
+    let playTimer;try{await Promise.race([video.play(),new Promise((_,reject)=>{playTimer=setTimeout(()=>reject(Error("Camera playback timeout")),3000)})]);}finally{clearTimeout(playTimer);}
     const sums={};let frames=0;const started=performance.now();
     while(id===epoch&&performance.now()-started<2600){
       if(video.readyState>=2){

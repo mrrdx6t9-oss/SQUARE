@@ -1,216 +1,222 @@
 (() => {
   'use strict';
-  // Chat is available in the normal Echo world, not a summoned/embedded overlay.
   if(new URLSearchParams(location.search).has('companion'))return;
-  const $=id=>document.getElementById(id), panel=$('echoChat'), log=$('chatLog'), input=$('chatInput'), send=$('chatSend'), clear=$('chatClear'), toggle=$('chatToggle'), status=$('chatStatus'), typing=$('chatTyping');
+  const $=id=>document.getElementById(id),panel=$('echoChat'),log=$('chatLog'),input=$('chatInput'),send=$('chatSend'),clear=$('chatClear'),toggle=$('chatToggle'),status=$('chatStatus'),typing=$('chatTyping');
   const companion=new URLSearchParams(location.search).get('echo')==='girl'?'girl':'boy';
-  const name='Echo '+(companion==='girl'?'Girl':'Boy'), avatar=companion+'.webp', guestKey='square-chat-guest-v1:'+companion;
-  const engine=window.EchoChatEngine;
-  const modeApi=window.EchoModes;
-  const currentMode=()=>modeApi?modeApi.current(window.EchoModeState,$('mode').value):String($('mode').value||'friendly').toLowerCase();
-  const moodApi=window.EchoMoods;
-  const currentMood=()=>moodApi?moodApi.current(window.EchoMoodState,document.documentElement.dataset.chatWorld):(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase();
-  const moodName=id=>moodApi?.labels[id]||id.charAt(0).toUpperCase()+id.slice(1);
-  const modeName=id=>modeApi?.definitions[id]?.label||({friendly:'Friendly',teacher:'Teacher',pa:'PA',opponent:'Opponent'}[id]||'Friendly');
-  function updateSuggestions(id,definition){
-    const buttons=[...document.querySelectorAll('[data-chat-prompt]')];
-    definition.suggestions.forEach(([prompt,label],i)=>{if(buttons[i]){buttons[i].dataset.chatPrompt=prompt;buttons[i].textContent=label;}});
-  }
-  window.EchoModeState?.subscribe(updateSuggestions);
-
-  const brain=location.protocol==='square:'?window.squareBrain:null;
+  const name='Echo '+(companion==='girl'?'Girl':'Boy'),avatar=companion+'.webp';
+  const brain=location.protocol==='square:'?window.squareBrain:null,H=window.EchoChatHistory;
+  const web=!brain&&['https:','http:'].includes(location.protocol);
   const brainToggle=$('brainToggle'),brainCancel=$('brainCancel'),brainNotice=$('brainNotice');
-  let aiSession=null, aiTurns=[], aiEpoch=0, aiStarting=false, aiBusy=false;
-  function offlineStatus(){return account?'Built-in replies · Private account history':guestAllowed?'Built-in replies · Guest history stays in this tab':'Built-in replies · This tab only';}
-  function displayedTurns(){return aiSession?aiTurns:turns;}
-
-  let sb=null, account=null, ready=false, busy=false, turns=[], version=0, initialized=false, guestAllowed=false, activeStatus='Built-in replies · This tab only';
+  const fileButton=$('chatFileButton'),fileInput=$('chatFileInput'),fileChip=$('chatFileChip'),fileName=$('chatFileName'),fileRemove=$('chatFileRemove');
+  const mode=()=>window.EchoModeState?.get()||'friendly',mood=()=>window.EchoMoodState?.get()||'chill';
+  const modeName=id=>window.EchoModes?.definitions[id]?.label||id;
+  const moodName=id=>window.EchoMoods?.labels[id]||id;
+  let sb=null,account=null,ready=false,initialized=false,session=null,turns=[],epoch=0,starting=false,busy=false,controller=null;
+  let conversations=[],activeId=null,historyList=null,newChatButton=null,historyNote=null,attachment=null,fileEpoch=0,readingFile=false,guestMode=false,guestRemaining=null,incognito=false;
+  $('brainControls').hidden=false;
   $('chatAvatar').src=avatar;$('chatName').textContent=name;
+  const canSave=()=>web&&!!account&&!!H&&!incognito;
+  const canChat=()=>!!brain||!!account||guestMode;
+  function setStatus(text,error=false){status.textContent=text;status.classList.toggle('error',error);}
+  const idleStatus=()=>incognito?'Incognito · temporary conversation · provider still processes messages':brain?'Groq AI · start a private session':account?'Groq AI · chat history on this browser':guestMode?'Guest AI · 4 messages per network daily · 30 seconds between messages':'Sign in or enter as guest.';
+  const activeStatus=()=>incognito?(guestMode?'Incognito · guest limits apply'+(guestRemaining===null?'':' · '+guestRemaining+' messages remaining today'):'Incognito · temporary conversation'):brain?'Groq AI · memory only':guestMode?'Guest AI · temporary chat'+(guestRemaining===null?'':' · '+guestRemaining+' messages remaining today'):'Groq AI · saved chats on this browser';
   const updateTheme=()=>{$('chatWorld').textContent=document.documentElement.dataset.chatWorld||'Chill';};
   window.addEventListener('square-chat-theme',updateTheme);updateTheme();
-  function setStatus(message,error=false){activeStatus=message;status.textContent=message;status.classList.toggle('error',error);}
+  window.EchoModeState?.subscribe((id,definition)=>{const buttons=[...document.querySelectorAll('[data-chat-prompt]')];definition.suggestions.forEach(([prompt,label],i)=>{if(buttons[i]){buttons[i].dataset.chatPrompt=prompt;buttons[i].textContent=label;}});});
   function controls(){
-    const blocked=!ready||busy||aiStarting||aiBusy;
-    send.disabled=blocked||!input.value.trim();input.disabled=blocked;
-    clear.disabled=blocked||(!aiSession&&!turns.length);
+    const blocked=!ready||starting||busy||readingFile||!canChat();
+    input.disabled=blocked;input.maxLength=guestMode?800:2000;send.disabled=blocked||!input.value.trim();
+    clear.disabled=!ready||busy||starting||!turns.length;
+    clear.textContent=web&&!guestMode&&!incognito?'Delete chat':'Clear';clear.title=web&&!guestMode&&!incognito?'Delete current conversation':'Clear temporary session';clear.setAttribute('aria-label',clear.title);
     document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.disabled=blocked);
-    if(brain){
-      brainToggle.disabled=!ready||busy||aiStarting||aiBusy;
-      brainToggle.textContent=aiSession?'End AI session':'Use AI Brain';
-      brainToggle.setAttribute('aria-pressed',String(!!aiSession));
-      brainCancel.hidden=!aiStarting&&!aiBusy;
-      brainNotice.textContent=aiSession?'Gemini · memory only · recent AI context':'Native AI · explicit consent';
+    brainToggle.disabled=blocked;brainToggle.textContent=session?'End AI session':'Start AI chat';
+    brainToggle.setAttribute('aria-pressed',String(!!session));brainCancel.hidden=!starting&&!busy;
+    brainNotice.textContent=brain?(session?'Groq · memory only · recent conversation':'Groq · explicit consent'):guestMode?'Guest · temporary conversation · strict daily quota':(session?'Groq · recent saved context':'Groq · consent before sending');
+    if(newChatButton)newChatButton.disabled=!ready||!canChat();
+    if(fileButton){fileButton.disabled=blocked||!canSave();fileButton.title=incognito?'Attachments are unavailable in Incognito':guestMode?'Sign in to attach files':web?'Attach a text-based file':'File attachments are available in the web chat';}
+    if(fileRemove)fileRemove.disabled=busy||starting;
+  }
+  function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;}
+  function renderFile(){
+    if(!fileChip)return;
+    fileChip.hidden=!attachment;
+    if(attachment)fileName.textContent=attachment.name+' · '+attachment.text.length+' characters';
+  }
+  function removeFile(){fileEpoch++;readingFile=false;attachment=null;if(fileInput)fileInput.value='';renderFile();}
+  function bubble(message,role,file=null){const row=element('div','chatRow '+role);if(role==='echo'){const img=element('img');img.src=avatar;img.alt='';row.append(img);}const body=element('div','chatBubble');if(file)body.append(element('div','chatFileLabel','Attached: '+file.name));body.append(element('div','',message));row.append(body);log.append(row);}
+  function renderHistory(){
+    if(!historyList)return;
+    historyList.replaceChildren();
+    if(incognito){if(historyNote)historyNote.textContent='Incognito is on. Saved chats are hidden.';return;}
+    if(historyNote)historyNote.textContent=!ready?'Loading chats…':!web?'Desktop sessions are private and temporary.':guestMode?'Guest chats are temporary. Sign in to save conversations.':!account?'Sign in to save conversations.':conversations.length?'Saved on this browser.':'No saved conversations.';
+    for(const c of conversations){
+      const b=element('button','historyItem',c.title);b.type='button';b.title=c.title;
+      b.setAttribute('aria-current',String(c.id===activeId));b.onclick=()=>switchConversation(c.id);historyList.append(b);
     }
   }
-  function scroll(){log.scrollTop=log.scrollHeight;}
-  function element(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-  function makeAvatar(){const img=element('img');img.src=avatar;img.alt='';return img;}
-  function welcome(){const w=element('div','chatGreeting');w.append(makeAvatar(),element('h3','',name),element('p','',aiSession?"Ask me anything. I can follow up using our recent AI conversation. This session is kept in memory.":"Hey, I'm here. Say hello, share a little about your day, or ask me where to go for a bigger question."));log.append(w);}
-  function external(label,url){const a=element('a','',label+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
-  async function copyQuestion(question,button){
-    try{
-      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(question);
-    }catch{
-      const t=element('textarea');t.value=question;t.setAttribute('readonly','');t.style.cssText='position:fixed;opacity:0;left:0;top:0';panel.append(t);t.select();
-      const copied=document.execCommand('copy');t.remove();
-      if(!copied){setStatus('Copy unavailable — select and copy your message.',true);return;}
-    }
-    button.textContent='Copied ✓';button.focus();setStatus('Question copied. Paste it in ChatGPT.');
-  }
-  function bubble(message,role,turn){
-    const row=element('div','chatRow '+role), b=element('div','chatBubble',message);
-    if(role==='echo'){
-      row.append(makeAvatar());
-      if(turn?.route==='google'||turn?.route==='chatgpt'){
-        const actions=element('div','chatActions');
-        if(turn.route==='google')actions.append(external('Search Google',engine.googleUrl(turn.prompt)));
-        else{const copy=element('button','','Copy question');copy.type='button';copy.onclick=()=>copyQuestion(turn.prompt,copy);actions.append(copy,external('Open ChatGPT','https://chatgpt.com/'));}
-        b.append(actions);
-      }
-    }
-    row.append(b);log.append(row);
-  }
-  function render(pending=null){
+  function render(pending=null,pendingFile=null){
     log.replaceChildren();
-    const visible=displayedTurns();
-    if(!visible.length&&!pending){if(ready)welcome();}
-    for(const turn of visible){
-      const d=new Date(turn.created_at);
-      log.append(element('div','chatTime',(Number.isNaN(+d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(turn.route==='ai'&&turn.mode?' · '+modeName(turn.mode)+(turn.mood?' · '+moodName(turn.mood):''):'')));
-      bubble(turn.prompt,'user');bubble(turn.reply,'echo',turn);
+    if(!turns.length&&!pending&&ready){const w=element('div','chatGreeting'),img=element('img');img.src=avatar;img.alt='';w.append(img,element('h3','',name),element('p','',incognito?'This chat is temporary. Messages still go to the AI provider when you send.':guestMode?'Try Echo with a limited number of messages. Guest chats are not saved.':!canChat()?'Sign in or enter as guest.':brain?'Ask Echo anything. This desktop conversation stays in memory until you close it.':'What would you like to talk about? Your conversations are saved on this browser.'));log.append(w);}
+    for(const t of turns){log.append(element('div','chatTime',new Date(t.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+modeName(t.mode)+' · '+moodName(t.mood)));bubble(t.prompt,'user',t.attachment);bubble(t.reply,'echo');}
+    if(pending)bubble(pending,'user',pendingFile);controls();renderHistory();renderFile();log.scrollTop=log.scrollHeight;
+  }
+  function saveHistory(){
+    if(!canSave()||!activeId||!turns.length)return;
+    conversations=H.upsert(conversations,activeId,turns);
+    let saved;try{saved=H.save(localStorage,H.key(account,companion),conversations);}catch{}
+    if(!saved?.ok)setStatus('Reply received, but this browser could not save chat history.',true);
+    else conversations=saved.items;
+  }
+  function endBrain(message=null,notify=true){
+    if(!session&&!starting&&!busy)return;
+    const previous=session;epoch++;session=null;starting=false;busy=false;controller?.abort();controller=null;if(!web||guestMode||incognito)turns=[];typing.hidden=true;input.value='';input.style.height='';removeFile();
+    if(brain&&notify)Promise.resolve(brain.end(previous)).catch(()=>{});
+    setStatus(message||idleStatus(),!!message);render();
+  }
+  function openPanel(){
+    if(!panel.open){
+      if(document.body?.classList.contains('dashboard')&&typeof panel.show==='function')panel.show();else panel.showModal();
     }
-    if(pending)bubble(pending,'user');
-    controls();scroll();
+    init();if(ready&&!$('chatConversation').hidden)input.focus();
   }
-  function loadGuest(){
-    // Guests are isolated to this browser tab. No authenticated data enters this cache.
-    if(!guestAllowed)return [];
-    try{const arr=JSON.parse(sessionStorage.getItem(guestKey)||'[]');return Array.isArray(arr)?arr.filter(t=>typeof t.prompt==='string'&&typeof t.reply==='string'&&['local','google','chatgpt'].includes(t.route)).slice(-100):[];}catch{return [];}
+  function ensureChat(){openPanel();if($('chatConversation').hidden)$('workspaceToggle').click();}
+  function switchConversation(id){
+    if(!ready)return;
+    endBrain();removeFile();input.value='';input.style.height='';const found=incognito?null:conversations.find(c=>c.id===id);
+    activeId=found?.id||null;turns=found?[...found.turns]:[];
+    setStatus(idleStatus());ensureChat();render();
   }
-  function saveGuest(){
-    if(!guestAllowed)return;
-    try{sessionStorage.setItem(guestKey,JSON.stringify(turns.slice(-100)));}catch{setStatus('This tab could not store its chat history.',true);}
+  function newConversation(){switchConversation(null);}
+  function deleteConversation(){
+    if(!turns.length||busy||starting)return;
+    if(!web||guestMode||incognito){if(session&&window.confirm('End and clear this AI conversation?'))endBrain();return;}
+    if(!window.confirm('Delete this conversation from this browser?'))return;
+    const id=activeId;endBrain();conversations=conversations.filter(c=>c.id!==id);activeId=null;turns=[];
+    let saved;try{if(canSave())saved=H.save(localStorage,H.key(account,companion),conversations);}catch{}
+    removeFile();input.value='';setStatus(saved?.ok?'Conversation deleted.':'History could not be updated on this browser.',!saved?.ok);render();
   }
-  function hasGuestFlag(){try{return sessionStorage.getItem('square-guest')==='1';}catch{return false;}}
-  function addScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(Error('Account service unavailable'));document.head.append(s);});}
-  async function loadAccount(user){
-    const next=user?.id||null;
-    if(ready&&next===account)return;
-    endBrain();window.closePDFTeacher?.();
-    const token=++version;account=next;ready=false;busy=false;typing.hidden=true;turns=[];render();
-    if(!account){guestAllowed=hasGuestFlag();turns=loadGuest();ready=true;setStatus(guestAllowed?'Built-in replies · Guest history stays in this tab':'Built-in replies · This tab only');render();return;}
-    guestAllowed=false;setStatus('Loading private history…');
-    try{
-      const {data,error}=await sb.from('echo_chat_turns').select('id,prompt,reply,route,created_at').eq('user_id',account).eq('companion',companion).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100);
-      if(token!==version)return;if(error)throw error;
-      turns=(data||[]).reverse();setStatus('Built-in replies · Private account history');
-    }catch{if(token!==version)return;setStatus('Could not load account history. New replies may not be saved.',true);}
-    finally{if(token===version){ready=true;render();}}
+  function setIncognito(value){
+    value=!!value;if(value===incognito)return incognito;
+    endBrain();epoch++;removeFile();input.value='';input.style.height='';turns=[];activeId=null;
+    incognito=value;conversations=[];
+    if(canSave()){
+      try{conversations=H.load(localStorage,H.key(account,companion));}catch{}
+      if(conversations.length){activeId=conversations[0].id;turns=[...conversations[0].turns];}
+    }
+    // PDF/session and draft contexts must not survive a privacy mode switch.
+    window.closePDFTeacher?.();
+    setStatus(idleStatus());render();
+    return incognito;
+  }
+  const hasGuestFlag=()=>{try{return sessionStorage.getItem('square-guest')==='1';}catch{return false;}};
+  function addScript(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.append(s);});}
+  function setAccount(user){
+    const next=user?.id||null;if(ready&&next===account)return;
+    endBrain();removeFile();turns=[];conversations=[];activeId=null;input.value='';
+    window.closePDFTeacher?.();account=next;if(next)guestMode=false;ready=true;
+    if(canSave()){try{conversations=H.load(localStorage,H.key(account,companion));}catch{}}
+    if(conversations.length){activeId=conversations[0].id;turns=[...conversations[0].turns];}
+    setStatus(idleStatus());render();
   }
   async function init(){
     if(initialized)return;initialized=true;render();
     try{
-      if(hasGuestFlag()){await loadAccount(null);return;}
+      if(hasGuestFlag()){guestMode=web;setAccount(null);return;}
       await addScript('config.js');await addScript('vendor/supabase.js');
-      if(!window.supabase||!window.SQUARE_CONFIG)throw Error('Account service unavailable');
       const c=window.SQUARE_CONFIG;sb=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-      sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='USER_UPDATED')setTimeout(()=>loadAccount(session?.user),0);});
-      const {data,error}=await sb.auth.getSession();if(error)throw error;
-      await loadAccount(data.session?.user);
-    }catch{await loadAccount(null);setStatus('Account unavailable · This tab only',true);}
-  }
-  function uuid(){
-    if(crypto.randomUUID)return crypto.randomUUID();
-    const a=new Uint8Array(16);crypto.getRandomValues(a);a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;
-    return [...a].map((x,i)=>([4,6,8,10].includes(i)?'-':'')+x.toString(16).padStart(2,'0')).join('');
-  }
-  // Private AI conversation has its own in-memory transcript and cannot use saveGuest,
-  // Supabase, or restore offline account data. Native lifecycle invalidates late replies.
-  function endBrain(message=null,notifyHost=true){
-    if(!aiSession&&!aiStarting&&!aiBusy)return;
-    const id=aiSession;aiEpoch++;aiSession=null;aiStarting=false;aiBusy=false;aiTurns=[];
-    typing.hidden=true;input.value='';input.style.height='';
-    if(brain&&notifyHost)Promise.resolve(brain.end(id)).catch(()=>{});
-    setStatus(message||offlineStatus(),!!message);render();
+      sb.auth.onAuthStateChange((event,s)=>{if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(event))setTimeout(()=>setAccount(s?.user),0);});
+      const {data,error}=await sb.auth.getSession();if(error)throw error;setAccount(data.session?.user);
+    }catch{setAccount(null);if(!brain)setStatus('Account unavailable. Sign in and try again.',true);}
   }
   async function startBrain(){
-    if(!brain||!ready||busy||aiStarting||aiBusy||aiSession)return;
-    const token=++aiEpoch;aiStarting=true;setStatus('Waiting for native AI consent…');controls();
+    if(!ready||busy||starting||session||!canChat())return false;
+    const token=++epoch;starting=true;setStatus('Waiting for AI consent…');controls();
     try{
-      const result=await brain.start();
-      if(token!==aiEpoch||!panel.open||$('chatConversation').hidden){
-        if(result?.ok&&typeof result.id==='string')await brain.end(result.id);
-        return;
+      let result;
+      if(brain)result=await brain.start();
+      else {
+        if(!window.confirm(incognito?'Send this temporary message and its recent context to Groq? Echo will not save this chat or attachments on this browser. Provider handling and applicable quotas still apply.':guestMode?'Send your message and recent temporary context to Groq? Guest chats are not saved, and strict daily limits apply. No camera images or microphone recordings are sent.':'Send your message, recent saved turns, selected mode and mood, and any attached text to Groq? Completed chats and attached text excerpts are saved locally in this browser under this SQUARE account. No camera images or microphone recordings are sent to Groq.')){setStatus('AI session not started.');return false;}
+        result={ok:true,id:'web-session'};
       }
-      if(!result?.ok||typeof result.id!=='string'){
-        setStatus(result?.text||'AI session could not start.',true);return;
-      }
-      aiSession=result.id;aiTurns=[];input.value='';input.style.height='';
-      setStatus('Gemini session · messages stay in local memory; sent only to configured AI provider.');render();
-    }catch{if(token===aiEpoch)setStatus('AI session could not start. Offline chat is still available.',true);}
-    finally{if(token===aiEpoch){aiStarting=false;controls();if(panel.open)input.focus();}}
+      if(token!==epoch||!panel.open||$('chatConversation').hidden){if(brain&&result?.ok)await brain.end(result.id);return false;}
+      if(!result?.ok||typeof result.id!=='string'){setStatus(result?.text||'AI session could not start.',true);return false;}
+      session=result.id;setStatus(activeStatus());render();return true;
+    }catch{if(token===epoch)setStatus('AI session could not start. Try again.',true);return false;}
+    finally{if(token===epoch){starting=false;controls();}}
   }
-  async function submitBrain(prompt){
-    if(!aiSession||aiBusy||aiStarting||busy)return;
-    const id=aiSession,token=aiEpoch;
-    const request={text:prompt,mode:currentMode(),
-      mood:currentMood()};
-    input.value='';input.style.height='';aiBusy=true;typing.hidden=false;setStatus('Gemini · replying in '+modeName(request.mode)+' · '+moodName(request.mood)+'…');render(prompt);
-    try{
-      const result=await brain.ask(id,request);
-      if(token!==aiEpoch||id!==aiSession)return;
-      if(result?.reset){endBrain(result.text||'AI session ended.',false);return;}
-      if(!result?.ok){
-        input.value=prompt;setStatus(result?.text||'Brain could not answer. Try again.',true);return;
+  async function askWeb(request){
+    const signal=controller.signal;
+    if(guestMode){
+      let total=0;const history=[];
+      for(const t of turns.slice(-3).reverse()){
+        const row={prompt:t.prompt.slice(0,800),reply:t.reply.slice(0,1600)};
+        if(total+row.prompt.length+row.reply.length>2400)break;
+        history.unshift(row);total+=row.prompt.length+row.reply.length;
       }
-      aiTurns.push({id:uuid(),prompt,reply:result.text,route:'ai',mode:request.mode,mood:request.mood,created_at:new Date().toISOString()});
-      aiTurns=aiTurns.slice(-100);
-      setStatus('Gemini session · memory only');
-    }catch{if(token===aiEpoch)endBrain('Brain disconnected. Start a new AI session.');}
-    finally{if(token===aiEpoch){aiBusy=false;typing.hidden=true;render();if(panel.open&&!$('chatConversation').hidden)input.focus();}}
-  }
-  if(brain){
-    $('brainControls').hidden=false;
-    brainToggle.onclick=()=>aiSession?endBrain():startBrain();
-    brainCancel.onclick=()=>endBrain('AI session cancelled; local AI context cleared.');
-    brain.onReset(data=>{if(aiSession&&data?.id===aiSession)endBrain(data.message||'AI session ended.',false);});
-    $('workspaceToggle').addEventListener('click',()=>endBrain());
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)endBrain();});
+      const result=await fetch('/api/guest-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,history}),signal});
+      if(!result.headers.get('content-type')?.includes('application/json'))return {ok:false,text:'Guest AI is not available here yet.'};
+      return await result.json();
+    }
+    const {data,error}=await sb.auth.getSession();
+    const access=data?.session?.access_token;
+    if(error||!access||data.session.user.id!==account)return {ok:false,text:'Sign in again to use Groq.'};
+    const history=H.recent(turns);
+    const result=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({...request,history}),signal});
+    if(!result.headers.get('content-type')?.includes('application/json'))return {ok:false,text:'The Groq server is not deployed here. Open the Vercel version.'};
+    return await result.json();
   }
   async function submit(prompt){
-    prompt=String(prompt).trim().slice(0,2000);if(!prompt||!ready||busy||aiStarting||aiBusy)return;
-    if(aiSession)return submitBrain(prompt);
-    const token=version, user=account, result=engine.reply(prompt,moodName(currentMood()),currentMode());
-    input.value='';input.style.height='';busy=true;typing.hidden=false;render(prompt);
-    await new Promise(r=>setTimeout(r,Math.min(650,260+result.text.length*2)));
-    if(token!==version)return;
-    typing.hidden=true;
-    const turn={id:uuid(),prompt,reply:result.text,route:result.route,created_at:new Date().toISOString()};
-    turns.push(turn);turns=turns.slice(-100);render();
-    // Only the known fixed local expression index is passed to the scene.
-    if(typeof choose==='function'&&Number.isInteger(result.expression)&&result.expression>=0&&result.expression<43)choose(result.expression);
-    if(user&&sb){
-      try{const {error}=await sb.from('echo_chat_turns').insert({...turn,user_id:user,companion});if(error)throw error;if(token===version)setStatus('Built-in replies · Saved privately to your account');}
-      catch{if(token===version)setStatus('Reply shown, but cloud save failed.',true);}
-    }else saveGuest();
-    if(token===version){busy=false;controls();if(panel.open&&!$('chatConversation').hidden)input.focus();}
+    prompt=String(prompt).trim().slice(0,guestMode?800:2000);
+    if(!prompt||!ready||busy||starting||readingFile||!canChat())return;
+    const file=canSave()?attachment:null;
+    if(!session&&!(await startBrain())){input.value=prompt;controls();return;}
+    const id=session,token=epoch,request={text:prompt,mode:mode(),mood:mood()};
+    if(file)request.attachment=file;
+    input.value='';input.style.height='';busy=true;typing.hidden=false;
+    if(!brain)controller=new AbortController();
+    setStatus('Groq · replying…');render(prompt,file);
+    try{
+      const result=brain?await brain.ask(id,request):await askWeb(request);
+      if(token!==epoch||id!==session)return;
+      if(guestMode&&Number.isInteger(result?.remaining))guestRemaining=result.remaining;
+      if(result?.reset){endBrain(result.text||'AI session ended.',false);input.value=prompt;return;}
+      if(!result?.ok||typeof result.text!=='string'||!result.text.trim()){input.value=prompt;setStatus(result?.text||'AI could not answer. Try again.',true);return;}
+      const turn={prompt,reply:result.text,mode:request.mode,mood:request.mood,created_at:new Date().toISOString()};if(file)turn.attachment=file;
+      turns.push(turn);turns=turns.slice(-60);removeFile();setStatus(activeStatus());
+      if(canSave()){activeId=activeId||crypto.randomUUID();saveHistory();}
+    }catch{if(token===epoch){input.value=prompt;setStatus('AI connection failed. Try again.',true);}}
+    finally{if(token===epoch){busy=false;controller=null;typing.hidden=true;render();if(panel.open&&!$('chatConversation').hidden)input.focus();}}
   }
-  toggle.onclick=()=>{if(panel.open)return;panel.showModal();init();if(ready&&!$('chatConversation').hidden)input.focus();};
-  $('chatClose').onclick=()=>panel.close();panel.addEventListener('close',()=>{endBrain();toggle.focus();});
-  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,120)+'px';controls();});
+  if(fileButton&&fileInput){
+    fileInput.accept='.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.html,.css,.js,.ts,.py,.java,.c,.cpp,.sql';
+    fileButton.onclick=()=>fileInput.click();fileRemove.onclick=removeFile;
+    fileInput.onchange=async()=>{
+      const file=fileInput.files?.[0];if(!file)return;
+      const token=++fileEpoch;fileInput.value='';
+      if(!/\.(txt|md|csv|tsv|json|xml|yaml|yml|log|html|css|js|ts|py|java|c|cpp|sql)$/i.test(file.name)||file.size>65536){setStatus('Choose a supported text file under 64 KB. PDFs and images are not supported in this chat.',true);return;}
+      readingFile=true;controls();
+      try{
+        const content=await file.text();
+        if(token!==fileEpoch||!panel.open||!canSave())return;
+        const next=H.attachment({name:file.name,text:content});if(!next){setStatus('This file has no readable text.',true);return;}
+        attachment=next;renderFile();setStatus(content.length>H.MAX_FILE?'Attached the first '+H.MAX_FILE+' characters. Review before sending.':'File text will be sent and saved only when you send a message.');input.focus();
+      }catch{if(token===fileEpoch)setStatus('Could not read this file.',true);}
+      finally{if(token===fileEpoch){readingFile=false;controls();}}
+    };
+  }
+  brainToggle.onclick=()=>session?endBrain():startBrain();
+  brainCancel.onclick=()=>endBrain(canSave()?'AI request cancelled. Saved chats kept.':'AI session cancelled; temporary context cleared.');
+  brain?.onReset(data=>{if(session&&data?.id===session)endBrain(data.message||'AI session ended.',false);});
+  $('workspaceToggle').addEventListener('click',()=>{endBrain();removeFile();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)endBrain();});
+  toggle.onclick=openPanel;
+  $('chatClose').onclick=()=>panel.close();panel.addEventListener('close',()=>{endBrain();if(incognito){turns=[];activeId=null;input.value='';render();}removeFile();if(document.getElementById('startChat'))$('startChat').focus();else if(document.getElementById('sideChat'))$('sideChat').focus();else toggle.focus();});
+  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.max(42,Math.min(input.scrollHeight,112))+'px';controls();});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(input.value);}});
   $('chatForm').onsubmit=e=>{e.preventDefault();submit(input.value);};
   document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.chatPrompt));
-  clear.onclick=async()=>{
-    if(aiSession){if(!aiBusy&&window.confirm('End this AI session and clear its conversation?'))endBrain();return;}
-    if(!ready||busy||aiStarting||!turns.length||!window.confirm('Clear the conversation with '+name+'? This cannot be undone.'))return;
-    const token=version,user=account;busy=true;controls();
-    if(user&&sb){
-      try{const {error}=await sb.from('echo_chat_turns').delete().eq('user_id',user).eq('companion',companion);if(error)throw error;if(token!==version)return;turns=[];setStatus('Conversation cleared from your account.');}
-      catch{if(token===version)setStatus('Could not clear saved conversation. Try again.',true);}
-    }else{turns=[];try{sessionStorage.removeItem(guestKey);}catch{}setStatus('Conversation cleared from this tab.');}
-    if(token===version){busy=false;render();}
-  };
+  clear.onclick=deleteConversation;
+  window.EchoChatWorkspace={open:ensureChat,newConversation,setIncognito,isIncognito:()=>incognito,attachHistory(list,button,note){historyList=list;newChatButton=button;historyNote=note;button.onclick=newConversation;renderHistory();controls();}};
   controls();
 })();
+

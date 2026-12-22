@@ -70,3 +70,17 @@ test('Drive popup close and missing SDK remain recoverable',async()=>{
   }}}};
   await assert.rejects(ctx.request('drive',()=>true),/denied/);
 });
+
+test('landing permission dialog advances only on Continue; dismissal cancels and clears hemisphere',()=>{
+ const controls=new Map(),get=id=>{if(!controls.has(id))controls.set(id,{textContent:'',focus(){},firstChild:{textContent:''}});return controls.get(id);};
+ const gate={open:false,setAttribute(){},querySelector(s){return s==='canvas'?null:get(s);},querySelectorAll(){return [];},showModal(){this.open=true;},close(){this.open=false;this.onclose?.();}};
+ const storage=new Map([['square-launch-hemisphere','-1']]);
+ const window={};window.top=window;
+ const document={getElementById:id=>id==='landingHome'?{}:get(id),createElement:tag=>tag==='dialog'?gate:{},head:{append(){}},body:{append(){}}};
+ vm.runInNewContext(source,{location:{protocol:'https:',search:''},document,window,sessionStorage:{removeItem:k=>storage.delete(k)},cancelAnimationFrame(){},URLSearchParams});
+ let advanced=0;window.EchoAccess.open(()=>advanced++);
+ assert.equal(gate.open,true);gate.close();
+ assert.equal(advanced,0);assert.equal(storage.has('square-launch-hemisphere'),false);
+ window.EchoAccess.open(()=>advanced++);get('#accessDone').onclick();
+ assert.equal(advanced,1);assert.equal(gate.open,false);
+});
