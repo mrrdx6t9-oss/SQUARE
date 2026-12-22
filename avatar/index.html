@@ -112,6 +112,8 @@ body.clear{background:transparent}
 <aside id="tones"><label><span id="chips"></span><select aria-label="Submood" id="sub"></select></label><button id="guest"></button></aside><footer><div class="bar" id="worlds" role="group" aria-label="Mood"></div><button id="faces" aria-haspopup="dialog"><canvas width="100" height="68"></canvas><span></span>⌃</button></footer>
 <dialog id="chooser"><div>Screen expressions<button id="close" aria-label="Close">×</button></div><div id="choices"></div></dialog></main>
 <script>
+const girl=new URLSearchParams(location.search).get('echo')==='girl';
+const signature=[7,27,11,24,42];
 const photos=["art/chill.png","art/caring.png","art/playful.png","art/sleepy.png","art/hyper.png"], $=s=>document.querySelector(s),stage=$('#stage'),ctx=stage.getContext('2d'),modes=$('#mode'),dialog=$('#chooser'),bar=$('#worlds'),pause=$('#pause');
 const scenes=[['Chill','#39D6DD','#0065bd','#baffff',0],['Caring','#45D44E','#006d55','#fffdb1',7],['Playful','#F8D32E','#e85a13','#fffed2',6],['Sleepy','#6262FF','#3b168d','#ebdfff',24],['Hyper','#FF4636','#9a1026','#fff4ae',11]];
 const icons='😀 😁 😃 😄 😅 😆 😉 😊 😎 😘 😙 🤩 🤔 😑 😶 🫥 🫡 🤨 😏 😮 🤐 😪 😫 🥱 😴 🙄 🫩 😌 🙃 🫠 ☹️ 🙁 😖 😞 😢 🥶 🤯 😠 🤒 🥳 🫨 🤫 🤭'.split(' '),names='Grin|Beaming|Delighted|Laughing|Phew|Squinting|Wink|Content|Cool|Blown kiss|Kiss|Starry|Thinking|Deadpan|Speechless|Invisible|Salute|Sceptical|Smirk|Amazed|Zipped|Sleepy|Tired|Yawning|Asleep|Eye roll|Exhausted|Relieved|Upside down|Melting|Frown|Uneasy|Frustrated|Downcast|Tearful|Freezing|Mind blown|Angry|Feverish|Party|Shaking|Shush|Giggle'.split('|');
@@ -123,6 +125,20 @@ function path(d,col,width=0){let p=new Path2D(d);if(width){c.lineWidth=width;c.s
 function grad(y,z,...colors){let g=c.createLinearGradient(0,y,0,z);colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
 function place(x,y,s=1,r=0){c.save();c.translate(x,y);c.rotate(r);c.scale(s,s);c.lineCap=c.lineJoin='round'}
 function star(x,y,size,col,n=4){place(x,y,size);c.beginPath();for(let i=0;i<2*n;i++){let a=PI*i/n,d=i%2?.4:1;c.lineTo(sin(a)*d,-cos(a)*d)}c.fillStyle=col;c.fill();c.restore()}
+function lashes(x,y,col){
+ place(x,y);
+ path('M0 0 Q6 0 9 -6 M-3 -3 Q2 -4 3 -9',col,2.8);
+ c.restore();
+}
+function ribbon(){
+ place(54,-45,.84,.28);
+ for(const s of [-1,1]){
+   place(0,0);c.scale(s,1);
+   path('M0 0 Q22 -22 19 -4 L19 6 Q19 16 0 2Z',grad(-10,12,'#ffe2f3','#ff82b6','#c74487'));
+   path('M4 0 L12 -3','#fff2f8',1.7);c.restore();
+ }
+ dot(0,0,5,5,'#ffd5eb');c.restore();
+}
 function face(i,col,live=false){
 let ink='#07172b',white='#fff',pink='#ff93ac',ice='#86eaff',blink=live?min(1,abs(loop(t+.13,4.4)-.2)*12):1;
 place(0,0,1,i===28?PI:0);if(i===15)c.globalAlpha*=.48;
@@ -141,7 +157,12 @@ else{let h=(i===2?15:12)*blink+.7;box(-6,-h,12,h*2,5,col);if(h>5)box(-5,-h+1,10,
 if(is(37,32))line('M-12 -9L10 -19',5);
 if(is(30,31,33,34,38,22))line('M-10 -18Q-3 -12 9 -13',3);
 if(is(12,17,18)&&side===1)line('M-11 -18Q0 -25 12 -17',4);
-if(is(7,9,10,27,42))dot(9,19,7,3,pink);
+if(girl&&!is(8,5,22,32)){
+ const lid=is(1,3,4,7,10,39,42,21,23,24,27,33,34,13,18,26,29)||side===1&&is(6,9)||i===17&&side<0;
+ lashes(lid?9:is(11,19,25,36,40)?10:5,lid?1:is(11,19,25,36,40)?-5:-8*blink,col);
+}
+if(girl&&!is(8,34,35))dot(9,19,8,3.4,'#ff9abe');
+else if(is(7,9,10,27,42))dot(9,19,7,3,pink);
 else if(!is(8,34,35))for(let k=0;k<3;k++)box(k*7+2,17,4,4,1,col);
 c.restore()}
 if(is(0,2,3,4,5,11,39,42)){let h=[18,0,22,15,12,20][i]||16;path('M-16 9 Q0 13 16 9 Q0 '+(h*1.8+9)+' -16 9',col);line('M-11 13H11',3,white)}
@@ -317,7 +338,7 @@ for(let j=-1;j<=1;j++){place(j*27,-82,j===0?1:.68,j*.42+.08*sin(a*4));c.scale(1,
 c.shadowColor=peak+'80';c.shadowBlur=23;box(-91,-91,182,181,42,body);c.shadowBlur=0;
 c.strokeStyle=light+'a8';c.lineWidth=2;c.stroke();box(-78,-68,156,120,34,grad(-68,55,'#0a1633',dark+'ea'));box(-77,-67,154,117,33,grad(-67,51,'#03112a','#06203c','#031633'));
 for(let n=-55;n<41;n+=3)box(-66,n,132,.65,1,'#ffffff08');
-place(ox*5*(1-e.weight)+e.dx*12,oy*4*(1-e.weight)-9-e.dy*8,1-.13*max(0,1-(t-faceTime)*5));c.shadowBlur=10;c.shadowColor=peak;face(f,led,true);c.restore();
+place(ox*5*(1-e.weight)+e.dx*12,oy*4*(1-e.weight)-9-e.dy*8,1-.13*max(0,1-(t-faceTime)*5));c.shadowBlur=10;c.shadowColor=peak;face(f,led,true);c.restore();if(girl)ribbon();
 if(k!==1&&k!==2)star(0,70,13,'#f9ffff');if(k===0){place(0,-121+sin(a*1.5)*5,1,.785+sin(a)*.12);c.shadowColor=peak;c.shadowBlur=15;c.strokeStyle=light;c.lineWidth=6;c.strokeRect(-11,-11,22,22);c.restore();
  }
 if(k===1||k===2){
@@ -556,7 +577,7 @@ const $w=id=>document.getElementById(id);
 const seasonNames=['Spring','Summer','Autumn','Winter'];
 const events={'10-31':'Halloween','12-24':'Christmas','12-25':'Christmas','1-1':'New Year','12-31':'New Year','2-14':'Valentine’s Day','4-22':'Earth Day'};
 const atlas=new Image();
-let opening=!standalone&&!location.hash,land,occasion,weather,latitude=null,requestID=0,expression=0;
+let opening=!standalone&&!location.hash,land,occasion,weather,latitude=null,requestID=0,expression=girl?7:0;
 function calendar(date,zone,hem,lat){
   const month=date.getMonth(),hour=date.getHours();
   const south=hem==='South'||(hem==='Auto'&&(lat!==null?lat<0:/^(Australia|Antarctica)\/|^(Pacific\/(Auckland|Fiji|Tongatapu|Chatham|Apia|Port_Moresby)|America\/(Argentina\/.*|Sao_Paulo|Santiago|Lima|Montevideo|Buenos_Aires)|Asia\/Jakarta|Africa\/(Johannesburg|Harare|Maputo|Nairobi)|Indian\/Mauritius)$/.test(zone)));
@@ -679,6 +700,7 @@ function dailyFace(p){
       c.globalAlpha=shut;
       path('M-11 0 Q0 '+(10-23*p.reach)+' 11 0',colour,4);
     }
+    if(girl){c.scale(s,1);lashes(shut>.5?10:5,-h*.7,colour)}
     c.restore();
     dot(40*s,10,6,2.6,'#ff9bbd');
   }
@@ -827,7 +849,7 @@ function whiteEcho(){
  box(-79,-69,158,125,37,grad(-70,53,'#93aac8','#fff'));
  box(-77,-67,154,120,35,grad(-67,54,'#051129','#112b4b','#061631'));
  for(let i=-49;i<=36;i+=3)box(-66,i,132,.55,1,'#ffffff09');
- place(ox*7*awake,-7+oy*6*awake+7*p.rest-5*p.reach);c.shadowColor='#58e4ff';c.shadowBlur=10;dailyFace(p);c.restore();
+ place(ox*7*awake,-7+oy*6*awake+7*p.rest-5*p.reach);c.shadowColor='#58e4ff';c.shadowBlur=10;dailyFace(p);c.restore();if(girl)ribbon();
  star(0,72,11,'#80a4cb');
  if(!['Halloween','Christmas','New Year','Birthday','Summer','Winter'].includes(style)){
   place(0,-115+4*sin(t*2),1,PI/4+.14*cos(t));c.strokeStyle='white';c.lineWidth=6;c.shadowColor='#4ba3d0';c.shadowBlur=8;c.strokeRect(-10,-10,20,20);c.restore()
@@ -918,7 +940,7 @@ function motion(){cancelAnimationFrame(raf);pause.innerHTML='<svg viewBox="0 0 1
 function resize(){cancelDrag();let d=min(devicePixelRatio,1.6);W=stage.clientWidth;H=stage.clientHeight;stage.width=W*d;stage.height=H*d;ctx.setTransform(d,0,0,d,0,0);layoutFloat();draw()}
 function thumbnail(el,i){c=el.getContext('2d');c.clearRect(0,0,100,68);place(50,35,.85);face(i,'#92ecff');c.restore();c=ctx}
 function choose(i){f=i;faceTime=paused?-5:t;thumbnail($('#faces canvas'),f);$('#faces span').textContent=names[f];[...$('#choices').children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));draw()}
-function scene(i){prev=m;m=i;options();change=paused||i===prev?-5:t;[...bar.children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));choose(scenes[i][4])}
+function scene(i){prev=m;m=i;options();change=paused||i===prev?-5:t;[...bar.children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));choose(girl?signature[i]:scenes[i][4])}
 scenes.forEach(([name],i)=>{let b=document.createElement('button');b.innerHTML='<i></i>'+name;images[i].addEventListener('load',()=>{let a=images[i],thumb=document.createElement('canvas');thumb.width=thumb.height=64;thumb.getContext('2d').drawImage(a,(a.width-a.height)/2,0,a.height,a.height,0,0,64,64);b.firstChild.style.backgroundImage='url('+thumb.toDataURL()+')'});b.onclick=()=>scene(i);bar.append(b)});
 names.forEach((name,i)=>{let b=document.createElement('button');b.title=icons[i]+' '+name;b.setAttribute('aria-label',b.title);b.innerHTML='<canvas width="100" height="68"></canvas>';thumbnail(b.firstChild,i);b.onclick=()=>{choose(i);dialog.close()};$('#choices').append(b)});
 $('#faces').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};hitEcho.onclick=e=>{

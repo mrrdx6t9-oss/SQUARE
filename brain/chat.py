@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.append(str(ROOT / "eyes"))
 sys.path.append(str(ROOT / "vault"))
 
+import echo_voice
 from skills import SkillUnavailableError, build_registry, handle_skill_command
 from skills.private_session import PrivateSkillSession
 
@@ -38,6 +39,7 @@ except Exception as e:
     mem, MEM_ERROR = None, e
 
 HELP = (
+    "Echo:  /echo boy | girl | open    /voice preview | on | off\n"
     "Modes: /friendly  /teacher  /pa  /opponent\n"
     "Moods: /mood playful | chill | sleepy | hyper | caring | auto | off\n"
     "Eyes:  /eyes on | off | status    /mood face (follow the camera)\n"
@@ -795,6 +797,7 @@ def do_setup(user):
         return
     start_session(user, prof)
     print(f"\nAll set, {prof['name']}! Protection is {'ON' if prof['protect'] else 'OFF'}.")
+    print(f"Echo {echo_voice.variant(prof).title()} is ready. Type /echo open to meet Echo.")
     if prof["protect"]:
         n = up.get_autolock(prof)
         print("Your passkey is saved as a one-way hash. I'll ask for it when you open me "
@@ -870,6 +873,47 @@ def do_logout():
           if removed else "You weren't logged in.\n")
 
 
+def echo_command(cmd, arg):
+    prof = session["profile"]
+    if not prof or not session["user"]:
+        print("Sign in and finish /setup first.")
+        return
+    style = echo_voice.variant(prof)
+    prefs = echo_voice.settings(prof)
+    if cmd == "echo" and arg == "open":
+        import webbrowser
+        if not webbrowser.open((ROOT / "avatar" / "index.html").as_uri() + "?echo=" + style):
+            print("Could not launch your browser.")
+        return
+    if cmd == "voice" and arg == "preview":
+        echo_voice.preview(style)
+        return
+    if cmd == "echo" and arg in ("boy", "girl"):
+        change = {"echo": arg}
+    elif cmd == "voice" and arg in ("on", "off"):
+        change = {"echo_aloud": arg == "on"}
+    else:
+        print(f"Echo {style.title()} · Speech {'on' if prefs.get('echo_aloud') else 'off'}")
+        print("/echo boy | girl | open    /voice preview | on | off")
+        return
+    updated = dict(prof, settings=dict(prefs, **change))
+    try:
+        up.save(session["user"]["email"], updated)
+    except OSError:
+        print("Couldn't save your Echo preference.")
+        return
+    prof.update(updated)
+    echo_command("echo", "")
+
+
+def answer(prompt):
+    reply = get_reply(prompt)
+    print("AI:", reply, "\n")
+    prof = session["profile"]
+    if echo_voice.settings(prof).get("echo_aloud") is True and reply:
+        echo_voice.speak(echo_voice.variant(prof), reply)
+
+
 def do_profile():
     user = need_user()
     if user is None or not have_vault():
@@ -879,6 +923,7 @@ def do_profile():
         print("No profile yet. Type /setup.\n")
         return
     print(up.summary(prof))
+    echo_command("echo", "")
     if mem is not None and mem.has_setup(prof):
         print(f"Memory: {'ON' if mem.is_enabled(prof) else 'OFF'}")
         print(f"Recovery key: {'yes' if mem.has_recovery(prof) else 'NO (type /recovery new)'}")
@@ -982,7 +1027,9 @@ try:
                 print(skill_reply + "\n")
                 continue
 
-            if cmd == "mood":
+            if cmd in ("echo", "voice"):
+                echo_command(cmd, arg)
+            elif cmd == "mood":
                 if arg == "face":
                     if engine is not None and engine.is_running():
                         follow_face(True)
@@ -1040,7 +1087,7 @@ try:
                     print(f"Loaded: {name}\n" if name else "No PDF loaded. Use /pdf <path>\n")
             elif cmd in PROMPTS:
                 if get_pdf_name():
-                    print("AI:", get_reply(PROMPTS[cmd]), "\n")
+                    answer(PROMPTS[cmd])
                 else:
                     print("Load a PDF first with /pdf <path>\n")
             elif set_mode(cmd):
@@ -1049,7 +1096,7 @@ try:
                 print(HELP + "\n")
             continue
 
-        print("AI:", get_reply(user_text), "\n")
+        answer(user_text)
         autosave()
 except (KeyboardInterrupt, EOFError):
     print("\nBye!")

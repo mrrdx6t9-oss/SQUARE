@@ -65,3 +65,12 @@ Drag to move, release near an edge to dock, or hold Alt for precise placement. U
 The native overlay and listener are future 5.5 work. Only enable listening by opt-in. Require separate camera consent and OS permission before automatic sampling on wake. Show a camera indicator and stop capture after a reading, timeout, revocation or dismissal. Leave Echo usable without a camera. Treat facial cues as guesses. This view does not open either device.
 
 Run node tests/echo_float.cjs for simulated bridge and placement checks. The Playwright smoke test checks fixed placement without a host.
+
+## Echo Boy and Echo Girl
+
+After first Google sign-in, select 1 or 2 in terminal setup. Try preview 1 or preview 2 first. Spoken replies are a separate choice. Older profiles keep the original look and silent replies until changed.
+
+- /echo boy or /echo girl saves a choice for this local profile without rerunning setup.
+- /echo open launches the selected avatar. Reopen after switching. The page receives only the variant through ?echo=girl or ?echo=boy. A future desktop host should pass the same parameter alongside companion=1.
+- /voice preview plays a sample. /voice on and /voice off control automatic AI reply playback. Local Windows SAPI prefers installed male or female voices, falling back to the default with different pitches and rates. Playback is synchronous and limited to 600 characters. Other platforms retain text.
+- Girl adds a ribbon, lashes, blush and signature expressions. Both keep the same mood detection, routine and full expression picker.
