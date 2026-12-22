@@ -119,3 +119,19 @@ limitations and synthetic tests. A dedicated Windows/Ubuntu Eyes CI job
 checks the real OpenCV decoder against generated non-face images. Owner's
 actual dataset, near-duplicate and label/representativeness review, and
 classifier accuracy remain unverified.
+
+### Part 2 Step 3 — shared ONNX expression classifier
+The original model and label metadata remain byte-identical. Python
+`eyes/emotion.py` now provides a lazily loaded, validated, CPU-only OpenCV
+ONNX classifier using the exact training tensor contract and stable
+seven-logit softmax. Its legacy dictionary API and original 0.40
+uncertainty threshold are preserved; invalid inputs and invalid model
+outputs fail explicitly. Existing Python live and mood callers preflight
+the model with a synthetic input before opening the webcam. The separate
+native MediaPipe behavior remains unchanged. `eyes/test_model.py` provides
+a dataset-free model smoke test and a full-audit-gated sampled or full
+test evaluation with aggregate confusion, accuracy and uncertainty
+metrics. No training or model modification, camera capture, storage,
+network or claim of actual emotion accuracy is added. The Eyes CI
+workflow requires the original bundled model to run on both OSes.
+Real FER2013 evaluation and physical webcam QA remain pending.

@@ -86,3 +86,56 @@ installs the original pinned OpenCV/NumPy dependencies and requires the
 actual import on Windows and Ubuntu. The real owner's FER2013 folder
 must still be checked locally; synthetic tests do not prove the real
 dataset is clean or that the trained model is accurate.
+
+## Part 2.3 · shared local ONNX expression classifier
+
+The original trained `models/emotion_model.onnx` (not replaced or retrained)
+and `models/labels.json` are the shared classifier. `emotion.py` loads it
+lazily, validates the Step 2 metadata contract, and uses OpenCV DNN on CPU.
+There is no cloud API, camera permission request or dataset requirement
+for the classifier itself. The original `crop_face()` and
+`predict_emotion()` interfaces are preserved; the webcam diagnostic and
+existing Python mood engine check the model with a synthetic input before
+opening a camera. Native Echo's separate MediaPipe wake sampling remains
+unchanged; the live native integration is a later step.
+
+Pipeline: clipped BGR face crop → 48×48 uint8 grayscale → float32
+1×1×48×48, normalization from the original training notebook
+`(pixel/255 - 0.5)/0.5` → seven finite logits → stable softmax. Invalid input,
+missing/corrupt model, malformed logits and failed inference report explicit
+errors. The original 0.40 threshold remains: `label` is `unsure` below it,
+while `top`, `confidence` and `probs` retain the existing API. These scores
+are neither calibrated confidence in a person's feelings nor identity,
+health or psychological predictions.
+
+From the repository root, in the existing Python venv:
+
+```powershell
+# Verify the actual bundled model with three synthetic non-face images:
+python eyes/test_model.py --self-test
+
+# Default developer evaluation: full dataset audit, then up to 40 test images/class:
+python eyes/test_model.py
+python eyes/test_model.py --sample-per-class 80
+python eyes/test_model.py --full
+python eyes/test_model.py --root "C:/path/to/fer2013" --json
+```
+
+Evaluation requires a full passing Step 2 audit before computing metrics;
+do not edit the dataset while the audit/evaluation is running. A failed
+audit outputs no accuracy numbers. Sampled evaluation explicitly reports
+its limited scope. The CLI reports the seven-class confusion matrix,
+per-class agreement, top-1 and macro-class accuracy, threshold acceptance
+rate, unsure count, and accuracy among accepted predictions (null when
+none accepted). Top-1 includes unsure guesses for comparison with the
+original evaluator. These measurements compare predictions with dataset
+labels and do not validate the inference of actual human feelings.
+A model smoke pass only confirms valid execution, not accuracy. No
+retraining, images, raw predictions, remote data, or reports are saved.
+Exit codes: 0 completed, 1 audit failed, 2 unavailable or invalid input.
+
+CI requires actual forward passes through the bundled ONNX model on
+Windows and Ubuntu, in addition to deterministic fake-Net tests for
+normalization, shape, threshold, concurrency, invalid inputs, and audit
+gating. Real dataset accuracy and physical webcam testing still need the
+owner's device/data.

@@ -4,8 +4,12 @@ import time
 from collections import deque
 from pathlib import Path
 
-from face_detect import detect_faces, open_camera
-from emotion import crop_face, predict_emotion
+if __package__:
+    from .face_detect import detect_faces, open_camera
+    from .emotion import crop_face, predict_emotion, ensure_ready, ModelError
+else:
+    from face_detect import detect_faces, open_camera
+    from emotion import crop_face, predict_emotion, ensure_ready, ModelError
 
 SETTINGS_PATH = Path(__file__).resolve().parent / "mood_settings.json"
 
@@ -65,6 +69,10 @@ class MoodEngine:
     def start(self):
         if self.is_running():
             return True, "Eyes are already on."
+        try:
+            ensure_ready()
+        except ModelError as exc:
+            return False, str(exc)
         cap = open_camera()
         if cap is None:
             return False, ("Can't open the camera. Close other apps using it (like live_mood.py) "
