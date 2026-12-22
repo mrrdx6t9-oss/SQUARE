@@ -7,12 +7,16 @@ const {pathToFileURL} = require('node:url');
 const {classify} = require('./mood.cjs');
 const {createWorkspace,validateRequest} = require('./legacy.cjs');
 const {createEars,failure:earsFailure} = require('./ears.cjs');
+const {createBrainSession} = require('./brain-session.cjs');
 const legacy=createWorkspace();
 protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
 const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
 let cameraTimer, endTimer, readyTimer;
 let earsPending=false, earsIntent=0, wakePause=false;
+let brainIntent=0, brainConsentPending=false;
+const brain=createBrainSession({onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('brain-reset',data);}});
+function resetBrain(message){brainIntent++;return brain.reset(message);}
 const ears=createEars({spawnRecognizer:()=>powershell('dictate.ps1'),onState:state=>{if(main&&!main.isDestroyed())main.webContents.send('ears-state',state);}});
 const win = () => process.platform==='win32';
 const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main.webContents.send('host-status-update',snapshot());};
@@ -140,17 +144,17 @@ function createMain(){
     return {action:'deny'};
   });
   main.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('square://app/'))e.preventDefault();});
-  main.webContents.on('did-start-navigation',()=>cancelEars());
-  main.webContents.on('render-process-gone',()=>cancelEars());
-  main.on('hide',()=>cancelEars());
+  main.webContents.on('did-start-navigation',()=>{cancelEars();resetBrain();});
+  main.webContents.on('render-process-gone',()=>{cancelEars();resetBrain();});
+  main.on('hide',()=>{cancelEars();resetBrain();});
   main.on('blur',()=>{if(ears.state().busy)cancelEars();});
-  main.on('close',e=>{cancelEars();if(!quitting){e.preventDefault();main.hide();}});
+  main.on('close',e=>{cancelEars();resetBrain();if(!quitting){e.preventDefault();main.hide();}});
   main.once('ready-to-show',()=>main.show());main.loadURL('square://app/index.html');
 }
 function configure(data){
   if(!data||typeof data!=='object')return snapshot();
   if(typeof data.companion==='string'&&['boy','girl'].includes(data.companion)&&data.companion!==settings.companion){
-    finish();settings.companion=data.companion;persist();loadOverlay();
+    resetBrain();finish();settings.companion=data.companion;persist();loadOverlay();
   }
   if(typeof data.voice==='boolean')settings.voice=data.voice;
   if(typeof data.camera==='boolean'){settings.camera=data.camera;if(active&&!settings.camera)finish();}
@@ -184,6 +188,26 @@ app.whenReady().then(()=>{
   ipcMain.handle('ears-status',event=>legacyPage(event)?{supported:win(),...ears.state()}:null);
   ipcMain.handle('ears-start',event=>startEars(event));
   ipcMain.handle('ears-cancel',event=>legacyPage(event)?cancelEars():false);
+  ipcMain.handle('brain-status',event=>legacyPage(event)?brain.status(legacy.getRoot()):null);
+  ipcMain.handle('brain-start',async event=>{
+    if(!legacyPage(event)||quitting)return {ok:false,text:'AI chat is unavailable in this view.'};
+    if(brainConsentPending||brain.status(legacy.getRoot()).active)return {ok:false,text:'End the existing AI session first.'};
+    const root=legacy.getRoot();
+    if(!brain.status(root).available)return {ok:false,text:'Connect a trusted SQUARE folder containing Brain Step 1 or later in Tools.'};
+    brainConsentPending=true;const intent=++brainIntent;
+    try{
+      const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Enable Gemini chat'],defaultId:0,cancelId:0,message:'Start a private local Brain session?',detail:'Messages you send in this AI session, up to 12 recent AI turns, and the selected mode and mood are sent to your configured Gemini provider. SQUARE keeps AI chat in local memory only and does not save it to Supabase. The AI provider processes the submitted data under its own service settings. No offline history, Vault, files, or private skills are included. Close the chat, switch accounts, or end the session to clear it. Provider usage or charges may apply.'});
+      if(consent.response!==1||intent!==brainIntent||quitting||!legacyPage(event)||root!==legacy.getRoot())return {ok:false,text:'AI session was not started.'};
+      return brain.open(root);
+    }catch{return {ok:false,text:'Could not start the AI session.'};}
+    finally{brainConsentPending=false;}
+  });
+  ipcMain.handle('brain-ask',(event,id,request)=>legacyPage(event)&&!quitting?brain.ask(id,request):{ok:false,text:'AI chat is unavailable in this view.',reset:true});
+  ipcMain.handle('brain-end',(event,id)=>{
+    if(!legacyPage(event))return false;
+    if(id==null&&brainConsentPending){brainIntent++;return true;}
+    return brain.end(id);
+  });
   ipcMain.handle('legacy-status',event=>legacyPage(event)?legacy.status():null);
   ipcMain.handle('legacy-select',async event=>{
     if(!legacyPage(event))return null;
@@ -191,6 +215,7 @@ app.whenReady().then(()=>{
     if(result.canceled||result.filePaths.length!==1)return {ok:false,text:'No project selected.'};
     const confirm=await dialog.showMessageBox(main,{type:'warning',buttons:['Cancel','Trust this SQUARE project'],defaultId:0,cancelId:0,message:'Use this trusted local SQUARE project?',detail:'SQUARE will run its original Python code on your computer only when you explicitly request a tool. Select only your own verified SQUARE repository or installation. Private account access remains in its separate terminal.'});
     if(confirm.response!==1||!legacyPage(event))return {ok:false,text:'Project connection cancelled.'};
+    resetBrain();
     return legacy.select(result.filePaths[0])?{ok:true,text:'Original SQUARE project connected.'}:{ok:false,text:'Choose the repository root containing brain, skills, vault and requirements.txt.'};
   });
   ipcMain.handle('legacy-run',async(event,data)=>{
@@ -224,5 +249,5 @@ app.whenReady().then(()=>{
   globalShortcut.register('CommandOrControl+Shift+E',()=>wake('test'));
 });
 app.on('second-instance',()=>main?.show());
-app.on('before-quit',()=>{quitting=true;cancelEars();legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{quitting=true;cancelEars();resetBrain();legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
 app.on('window-all-closed',()=>{});

@@ -35,3 +35,13 @@ contextBridge.exposeInMainWorld('squareEars', {
   cancel: () => ipcRenderer.invoke('ears-cancel'),
   onState: cb => subscribe('ears-state', cb)
 });
+
+
+// Native AI conversation, scoped to one consented local session.
+contextBridge.exposeInMainWorld('squareBrain', {
+  status: () => ipcRenderer.invoke('brain-status'),
+  start: () => ipcRenderer.invoke('brain-start'),
+  ask: (id, request) => ipcRenderer.invoke('brain-ask', id, request),
+  end: id => ipcRenderer.invoke('brain-end', id),
+  onReset: cb => subscribe('brain-reset', cb)
+});

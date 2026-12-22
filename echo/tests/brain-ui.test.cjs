@@ -1,0 +1,75 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
+const code=fs.readFileSync(path.join(__dirname,'../web/chat.js'),'utf8');
+class Element{
+  constructor(){this.hidden=false;this.disabled=false;this.open=false;this.value='';this.children=[];this.style={};this.listeners={};this.classList={toggle(){}};this.textContent='';}
+  setAttribute(k,v){this[k]=v;}
+  addEventListener(k,fn){(this.listeners[k]??=[]).push(fn);}
+  emit(k){for(const fn of this.listeners[k]||[])fn({preventDefault(){}});}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(){this.children=[];}
+  focus(){}
+  showModal(){this.open=true;}
+  close(){this.open=false;this.emit('close');}
+}
+const flush=()=>new Promise(r=>setImmediate(r));
+async function setup(protocol='square:',signedIn=false){
+  const els=new Map(),get=id=>{if(!els.has(id))els.set(id,new Element());return els.get(id);};
+  get('brainControls').hidden=true;get('mode').value='Teacher';get('workspacePanel').hidden=true;
+  const storage=new Map(signedIn?[]:[['square-guest','1']]),writes=[],asks=[],ends=[],cloud=[];
+  let nextId=0,resolveAsk,reset,authChange,delay=false, startResult=null;
+  const brain={start:async()=>startResult||{ok:true,id:'session-'+(++nextId)},ask:(id,r)=>{asks.push({id,r});return delay?new Promise(res=>resolveAsk=res):Promise.resolve({ok:true,text:'AI answer '+r.text});},end:async id=>{ends.push(id);return true;},onReset:fn=>reset=fn};
+  const sb={auth:{onAuthStateChange:fn=>authChange=fn,getSession:async()=>({data:{session:{user:{id:'owner-one'}}}})},from:()=>({select:()=>({eq(){return this;},order(){return this;},limit:async()=>({data:[]})}),insert:async row=>{cloud.push(row);return {};}})};
+  const win={squareBrain:brain,EchoChatEngine:{reply:p=>({text:'Offline '+p,route:'local'})},addEventListener(){},confirm:()=>true,supabase:{createClient:()=>sb},SQUARE_CONFIG:{url:'fake',key:'fake'}};
+  const document={hidden:false,documentElement:{dataset:{chatWorld:'Caring · Soft'}},getElementById:get,createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){},head:{append:s=>s.onload()}};
+  vm.runInNewContext(code,{location:{protocol,search:'?echo=girl'},URLSearchParams,window:win,document,sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>{writes.push([k,v]);storage.set(k,v);},removeItem:k=>storage.delete(k)},crypto:{randomUUID},setTimeout:(fn)=>{fn();return 0;}});
+  get('chatToggle').onclick();await flush();await flush();
+  async function send(p){get('chatInput').value=p;get('chatForm').onsubmit({preventDefault(){}});await flush();}
+  return {get,brain,asks,ends,writes,cloud,send,delay:()=>delay=true,resolve:r=>resolveAsk(r),reset:r=>reset(r),authChange:session=>authChange('SIGNED_IN',session),deny:()=>startResult={ok:false,text:'Consent declined'}};
+}
+test('native AI chat has explicit consent, separate transcript and no guest or cloud storage',async()=>{
+  const h=await setup();
+  assert.equal(h.get('brainControls').hidden,false);
+  await h.get('brainToggle').onclick();
+  assert.equal(h.get('brainToggle').textContent,'End AI session');
+  await h.send('first');await h.send('follow up');
+  assert.equal(h.asks.length,2);assert.equal(h.asks[0].id,h.asks[1].id);
+  assert.equal(h.asks[0].r.mode,'teacher');assert.equal(h.asks[0].r.mood,'caring');
+  assert.equal(h.writes.length,0);assert.equal(h.cloud.length,0);
+  h.get('brainToggle').onclick();assert.equal(h.ends.length,1);
+  await h.send('offline now');assert.equal(h.writes.length,1);
+  assert.doesNotMatch(h.writes[0][1],/AI answer/);
+});
+test('cancel or closing panel discards late AI responses and restores offline mode',async()=>{
+  const h=await setup();await h.get('brainToggle').onclick();
+  h.delay();await h.send('private draft');assert.equal(h.get('brainCancel').hidden,false);
+  h.get('brainCancel').onclick();h.resolve({ok:true,text:'late AI reply'});await flush();
+  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');assert.equal(h.get('chatInput').value,'');assert.equal(h.writes.length,0);
+  await h.get('brainToggle').onclick();h.get('echoChat').close();assert.equal(h.ends.length,2);
+});
+test('signed-in AI never writes to Supabase and account changes clear the native session',async()=>{
+  const h=await setup('square:',true);
+  await h.get('brainToggle').onclick();
+  await h.send('private AI question');assert.equal(h.cloud.length,0);
+  h.authChange({user:{id:'owner-two'}});await flush();
+  assert.equal(h.ends.length,1);
+  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');
+  await h.send('offline account message');assert.equal(h.cloud.length,1);assert.equal(h.cloud[0].user_id,'owner-two');
+});
+test('web chat never exposes native AI controls even if a bridge object exists',async()=>{
+  const h=await setup('https:');
+  assert.equal(h.get('brainControls').hidden,true);assert.equal(h.get('brainToggle').onclick,undefined);
+  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,1);
+});
+test('native consent decline leaves offline chat available',async()=>{
+  const h=await setup();h.deny();await h.get('brainToggle').onclick();
+  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');assert.match(h.get('chatStatus').textContent,/Consent declined/);
+  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,1);
+});
+test('host reset clears the AI transcript and shuts down future requests until re-enabled',async()=>{
+  const h=await setup();await h.get('brainToggle').onclick();
+  await h.send('first');
+  h.reset({id:'session-1',message:'AI session expired.'});
+  assert.equal(h.get('brainToggle').textContent,'Use AI Brain');
+  assert.match(h.get('chatStatus').textContent,/expired/);
+  assert.equal(h.get('chatInput').value,'');
+});
