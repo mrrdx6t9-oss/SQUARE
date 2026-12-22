@@ -85,3 +85,21 @@ history. Native limit 10 MiB; the original terminal remains compatible
 with its separate 20 MiB upload path and explicit cleanup warning.
 Provider and physical Windows QA pending. All Part 1 integration code is
 now on review branches; no release, deployment or merge is implied.
+
+### Part 2 Step 1 — local camera and face detection
+The original `eyes/face_detect.py` is an independent OpenCV webcam test,
+using a Haar cascade and marking the largest face. It is retained.
+Full native Echo now offers **Chat → Check camera**, a separately consented,
+isolated local preview window with live landmark-derived face boxes and a
+count capped at four. The already bundled MediaPipe task is reused with
+blendshapes disabled rather than starting another Python camera process.
+The diagnostic uses no microphone, identity recognition, emotion inference,
+mood updates, photos, recording, provider calls, or result persistence.
+The camera is independent of the wake-camera toggle. The host pauses wake
+listening, prevents competing wake/sampling/dictation sessions, and destroys
+the preview on timeout (30 seconds including startup), close, focus loss,
+navigation, or quit. The native diagnostic assets are excluded from the
+public web build. Hardware-free tests validate geometry, permissions,
+cancellation and release; the real model, webcam, and native window still
+require physical-device QA. Dataset, classifier, live mood and mood-engine
+integration are distinct later Part 2 steps.

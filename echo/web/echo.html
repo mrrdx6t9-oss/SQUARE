@@ -130,7 +130,9 @@ body.clear{background:transparent}
     <label for="moodSource" class="moodSourceLabel">Source</label>
     <select id="moodSource" aria-describedby="moodHint"><option value="manual">Manual</option><option value="clock">Auto · clock</option><option id="eyesSource" value="eyes" hidden disabled>Eyes</option></select>
     <button id="sampleEyes" class="chatQuiet" type="button" hidden>Sample Eyes</button>
+    <button id="faceCheck" class="chatQuiet" type="button" hidden>Check camera</button>
     <span id="moodHint" role="status">Manual · overrides automatic cues.</span>
+    <span id="faceCheckStatus" role="status"></span>
   </div>
   <section id="chatConversation">
   <div id="brainControls" class="brainControls" hidden>
@@ -1065,6 +1067,15 @@ const moodState=window.EchoMoods.createState(location.hash==='#hyper'?'hyper':'c
 window.EchoMoodState=moodState;
 const nativeEyes=location.protocol==='square:'&&!standalone&&window.self===window.top?window.squareEyes:null;
 $('#eyesSource').hidden=$('#eyesSource').disabled=!nativeEyes;
+const faceCheckButton=$('#faceCheck');
+faceCheckButton.hidden=!nativeEyes?.check;
+faceCheckButton.onclick=async()=>{
+  if(!nativeEyes?.check||faceCheckButton.disabled)return;
+  faceCheckButton.disabled=true;
+  try{const r=await nativeEyes.check();if(!r?.ok)$('#faceCheckStatus').textContent=r?.text||'Camera check unavailable.';else $('#faceCheckStatus').textContent='';}
+  catch{$('#faceCheckStatus').textContent='Camera check unavailable.';}
+  finally{faceCheckButton.disabled=false;}
+};
 const moodControls=window.EchoMoodUI.bind({state:moodState,mood:$('#conversationMood'),source:$('#moodSource'),hint:$('#moodHint'),sample:$('#sampleEyes'),native:nativeEyes});
 let displayedMood=null;
 moodState.subscribe(({mood,source})=>{

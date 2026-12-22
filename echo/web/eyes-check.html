@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="eyes-check.css">
+<title>SQUARE · Eyes</title>
+</head>
+<body>
+<main>
+  <header><div><p class="eyebrow">SQUARE / EYES</p><h1>Camera check</h1></div><button id="close" type="button" aria-label="Close camera check">Close</button></header>
+  <div class="view"><canvas id="preview" hidden aria-label="Local mirrored camera preview with face detection boxes"></canvas><div class="empty">Camera off</div></div>
+  <div class="readout"><div><span>Detected faces (up to 4)</span><strong id="count">—</strong></div><p id="status" role="status">Ready for local preview.</p></div>
+  <div class="actions"><button id="start" type="button">Start preview</button><button id="stop" type="button" disabled>Stop camera</button></div>
+  <p class="note">Green marks the largest detected face. Face detection is approximate. Camera-only; no saved or shared images. This window closes automatically after 30 seconds.</p>
+</main>
+<script type="module" src="eyes-check.mjs"></script>
+</body>
+</html>
