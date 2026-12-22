@@ -25,3 +25,11 @@ The package covers the 5.1 assets and local review controls. It contains no live
 Press **Float** to remove the illustrated scene and leave the idle character over a transparent canvas. **Worlds** restores scene selection. Pause or resume with the playback control. Escape or × stops animation and hides the character. **Show Echo** restores it. Background tabs suspend playback. The reduced-motion preference starts playback paused.
 
 To embed the transparent view over a web page, load `avatar/index.html?companion=1` in a transparent iframe with a descriptive title and a size of at least 240 by 240 CSS pixels. The host controls the position and must leave other interactive controls accessible. Browser tabs can supply their own opaque backdrop. This is an in-page companion only.
+
+## White Echo opening screen
+
+Open index.html without a hash to start with white Echo. Themes offers a transparent canvas or four landscapes. Enter SQUARE opens the five existing worlds. Home returns to the opening screen. The #hyper deep link and ?companion=1 embedded view bypass the introduction.
+
+The local calendar drives the greeting, seasonal quarter and fixed-date accessories. The hemisphere defaults to a time-zone estimate with a manual override. December through February is winter in the north and summer in the south. The estimate cannot represent every location or local climate. Christmas (Dec 24–25), Halloween (Oct 31), New Year (Dec 31 and Jan 1), Valentine's Day (Feb 14) and Earth Day (Apr 22) follow the device date. Birthday, Diwali and Holi are manual choices. Settings last for this page session.
+
+Weather is optional. The local weather button requests browser geolocation and shares latitude and longitude rounded to one decimal degree with Open-Meteo. The returned current weather code drives a one-time effect. Local files can lack location access. Use HTTPS when hosting. No credentials or location records are stored. The offline effects and date presets work independently. Before commercial deployment, review https://open-meteo.com/en/terms and configure an appropriate service plan.

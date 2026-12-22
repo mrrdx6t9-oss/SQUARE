@@ -14,7 +14,7 @@ class AvatarAssets(unittest.TestCase):
         for line in (AVATAR / "SHA256SUMS").read_text().splitlines():
             digest, name = line.split("  ", 1)
             files[name] = digest
-        self.assertEqual(set(files), {"index.html", "README.md", "ASSET-RIGHTS.md"} |
+        self.assertEqual(set(files), {"index.html", "README.md", "ASSET-RIGHTS.md", "art/seasons.png"} |
                          {f"art/{m}.png" for m in ("chill", "caring", "hyper", "sleepy", "playful")})
         for name, digest in files.items():
             with self.subTest(name=name):
