@@ -100,6 +100,7 @@ class TerminalIntegrationTests(unittest.TestCase):
         profiles.get_autolock = lambda p: 10
         locks = ModuleType("lock")
         locks.ask_key_or_forgot = lambda *a, **k: ("ok", "mocked-passkey")
+        locks.read_command = lambda prompt, seconds: input(prompt)
         locks.clear_screen = lambda: None
         memory = ModuleType("memory")
         memory.is_ready = lambda: False

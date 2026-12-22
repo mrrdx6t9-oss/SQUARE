@@ -456,6 +456,9 @@ def do_passkey(arg):
     user = need_user()
     if user is None or not have_vault():
         return
+    if not session["user"] or session["user"]["email"] != user["email"]:
+        print("Account changed. Reopen the private terminal.")
+        return
     prof = session["profile"]
     if prof is None or not up.is_protected(prof):
         print("Protection is OFF, so there's no passkey to change. Type /setup.\n")
@@ -476,6 +479,10 @@ def do_passkey(arg):
         return
     if new == old:
         print("That's the same passkey, so nothing changed.\n")
+        return
+    current, note = gl.check()
+    if note or not current or current["email"] != user["email"]:
+        print("Cannot confirm the same account. Passkey unchanged.")
         return
     try:
         if has_memory:
@@ -712,6 +719,7 @@ def do_forget_everything():
 
 # ---------- lock ----------
 def do_lock(reason=""):
+    lk.clear_screen()  # Hide the chat before PDF cleanup or memory sync can block.
     private_skills.clear()
     eyes_off()   # camera off
     clear_pdf()  # deletes the uploaded PDF copy from Google's side
@@ -764,12 +772,14 @@ def do_autolock(arg):
         if not 1 <= n <= 240:
             print("Use /autolock 5 (1 to 240 minutes) or /autolock off.\n")
             return
-    up.set_autolock(prof, n)
+    updated = dict(prof, settings=dict(echo_voice.settings(prof)))
+    up.set_autolock(updated, n)
     try:
-        up.save(session["user"]["email"], prof)
+        up.save(session["user"]["email"], updated)
     except OSError as e:
         print(f"Couldn't save that: {e}\n")
         return
+    prof["settings"] = updated["settings"]
     print(("Auto-lock is now off." if n == 0 else f"Auto-lock is now {n} minutes idle.") + note + "\n")
 
 
@@ -995,7 +1005,16 @@ if greeting:
     print(greeting)
 
 # Fixed Windows launcher entry. Always run startup's existing unlock gate first.
-if sys.argv[1:] == ["--vault-setup"]:
+if sys.argv[1:] == ["--vault-security"]:
+    if is_protected():
+        print("Vault protection is ON for this terminal.")
+        do_autolock("")
+        print("Use /lock now, /autolock 5 for five minutes, /autolock off, or /passkey change.")
+    elif greeting:
+        print("Use /setup to enable passkey protection.")
+    else:
+        print("Use /login and /setup before managing Vault protection.")
+elif sys.argv[1:] == ["--vault-setup"]:
     if greeting and session["user"]:
         do_setup(session["user"])
     else:
@@ -1020,16 +1039,13 @@ try:
             parts.append("lock")
         if mem_ready():
             parts.append("mem")
-        shown = time.time()
-        user_text = input(f"You [{' | '.join(parts)}]: ").strip()
-        idle = time.time() - shown
-
-        # auto-lock: if you were away too long, lock first and don't send what was typed
-        if is_protected():
-            minutes = up.get_autolock(session["profile"])
-            if minutes and idle > minutes * 60:
-                do_lock(f"(Auto-locked after {minutes} minutes idle. Your message was not sent.)")
-                continue
+        prompt = f"You [{' | '.join(parts)}]: "
+        minutes = up.get_autolock(session["profile"]) if is_protected() else 0
+        line = lk.read_command(prompt, minutes * 60) if minutes else input(prompt)
+        if line is None:
+            do_lock("(Auto-locked after inactivity. Pending input discarded.)")
+            continue
+        user_text = line.strip()
 
         if not user_text:
             continue
