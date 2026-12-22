@@ -1,60 +1,56 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SQUARE · Meet Echo</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#f2f7ff;background:radial-gradient(ellipse at 18% 50%,#163455,transparent 55%),radial-gradient(ellipse at 89% 64%,#371f47,transparent 53%),#070e20;font:16px system-ui,sans-serif;text-align:center;min-height:100svh;display:grid;place-items:center}
-main{width:min(94vw,670px);padding:32px 0}header{letter-spacing:.27em;font-weight:800;font-size:13px}header i{display:inline-block;width:16px;height:16px;border-radius:5px;border:3px solid;transform:rotate(18deg);margin-right:12px;vertical-align:-3px}
-h1{font-size:clamp(30px,7vw,56px);letter-spacing:-.055em;margin:4vh 0 8px}p{margin:0;color:#c0cee4;font-size:clamp(13px,3vw,16px)}
-section{display:flex;gap:clamp(9px,3vw,22px);margin:4vh 0 20px}article{flex:1;min-width:0;border:1px solid #ffffff28;border-radius:26px;background:linear-gradient(#ffffff10,#050d2090);padding:12px clamp(9px,2vw,20px) 20px;--h:#86eeff}article+article{--h:#ffb3d5}
-img{width:100%;height:min(31vh,37vw,260px);object-fit:contain;filter:drop-shadow(0 8px 22px color-mix(in srgb,var(--h) 25%,transparent));animation:float 4s ease-in-out infinite alternate}article+article img{animation-delay:-2s}@keyframes float{to{transform:translateY(-8px)}}@media(prefers-reduced-motion:reduce){img{animation:none}}
-h2{font-size:clamp(19px,4vw,28px);margin:0;letter-spacing:-.04em}button,a{color:var(--h);background:none;border:0;font:600 clamp(13px,3vw,15px) system-ui;cursor:pointer;min-height:44px;display:flex;justify-content:center;align-items:center;gap:8px;text-decoration:none;width:100%}a{background:var(--h);color:#101932;border-radius:16px;margin-top:10px}button:hover,a:hover{filter:brightness(1.12);transform:translateY(-2px)}small{display:block;color:#97adc9;line-height:1.6}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}
-#account,#desktopPanel{margin:18px auto;padding:16px 20px;border:1px solid #ffffff28;border-radius:20px;background:#0714269c;text-align:left;max-width:460px}#account h2,#desktopPanel h2{font-size:20px;margin-bottom:10px}#account input:not([type=checkbox]){display:block;width:100%;margin:8px 0;padding:12px 14px;background:#071324;border:1px solid #ffffff40;border-radius:11px;color:#fff;font:inherit}#account button,#desktopPanel button{background:#86eeff;color:#101932;border-radius:12px;margin-top:8px}#account .secondary{background:transparent;color:#a8c8e2;border:1px solid #ffffff35}#account label,#desktopPanel label{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px;line-height:1.35}#authStatus,#desktopStatus{color:#a8c8e2;margin:10px 0;font-size:13px;min-height:1.4em}#account [hidden],#desktopPanel[hidden],section[hidden]{display:none!important}#account small{font-size:12px}#choices a[aria-disabled=true]{opacity:.5;pointer-events:none}#desktopPanel .notice{font-size:12px;color:#a8c8e2}#signedIn{overflow-wrap:anywhere}main{padding:24px 0}[hidden]{display:none!important}
-
-/* Mirror-glass landing and short opening loader. */
-body{display:block;min-height:100svh;background:radial-gradient(ellipse at 20% 15%,#3b627b62,transparent 50%),radial-gradient(ellipse at 85% 70%,#72529e45,transparent 52%),linear-gradient(145deg,#071422,#101b2d 54%,#141329)}
-#siteHeader{position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;padding:17px clamp(18px,5vw,70px);background:linear-gradient(135deg,#ffffff13,#8fb8ed08);backdrop-filter:blur(24px);border-bottom:1px solid #ffffff16}
-#siteHeader .brand{letter-spacing:.25em;font-size:14px;font-weight:800;display:flex;align-items:center;gap:9px}
-#siteHeader .brand i{margin:0}
-#accountOpen{width:auto;min-width:98px;padding:0 20px;min-height:40px;border:1px solid #c7e5ff75;border-radius:11px;color:#edfbff;background:linear-gradient(150deg,#ffffff24,#ffffff07);box-shadow:inset 0 1px 1px #ffffff38}
-main{width:min(92vw,760px);padding:clamp(28px,6vh,82px) 0 28px;margin:auto}
-h1{margin:0 0 8px;font-size:clamp(34px,6vw,64px)}
-#choices{margin-top:28px}#choices article{background:linear-gradient(140deg,#ffffff1c,#a1c9ec0c 63%,#ffffff12);backdrop-filter:blur(20px) saturate(1.2);border:1px solid #f7fcff35;box-shadow:inset 0 1px 1px #ffffff20,0 16px 50px #0003}
-#choices article a{background:#d8f5ff14;color:#f0faff;border:1px solid #ffffff30}
-#choices article a:hover{background:#ffffff2c}
-#guestMode{background:linear-gradient(135deg,#d0f5ffb8,#79cdddb8);color:#071b2b;box-shadow:0 9px 35px #57acd32c;border:1px solid #e6fbff9c;max-width:470px;margin:20px auto 8px;border-radius:15px;min-height:54px;font-weight:750}
-#guestNote{margin-top:6px;text-align:center}
-#account{color:#edf8ff;width:min(460px,calc(100vw - 32px));padding:22px;margin:auto;background:linear-gradient(135deg,#142a3de8,#192738e5);backdrop-filter:blur(28px);border:1px solid #d9efff50;border-radius:22px;box-shadow:0 20px 80px #0007}
-#account::backdrop{background:#0005;backdrop-filter:blur(8px)}
-#accountHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#account #accountClose{width:36px;min-height:36px;border-radius:9px;background:#ffffff12;color:#e6f5ff;font-size:22px;margin:0}
-#introLoader{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#25415c,#071424 70%);transition:opacity .35s ease,visibility .35s ease}
-#introLoader.leaving{opacity:0;visibility:hidden;pointer-events:none}
-.loaderCore{display:grid;place-items:center;gap:24px}
-.loaderTile{width:104px;height:104px;border-radius:29px;border:1px solid #e4faff70;background:linear-gradient(140deg,#eaf9ff37,#8fc8ec11);box-shadow:inset 0 1px 1px #ffffffb0,inset 0 -20px 40px #7fbfef12,0 16px 60px #0006;display:grid;place-items:center;transform:rotate(14deg);animation:loaderBreath 1.6s ease-in-out infinite}
-.loaderTile:before{content:'';width:52px;height:52px;border-radius:13px;border:4px solid #ecfbff;box-shadow:0 0 27px #73e9ff75}
-.loaderCore strong{letter-spacing:.4em;font-size:18px;font-weight:650;color:#e8faff}
-.loaderCore small{font-size:12px;color:#bad4e6}
-@keyframes loaderBreath{50%{transform:rotate(14deg) scale(.93);box-shadow:inset 0 1px 1px #ffffffb0,0 0 44px #7fdbff4d}}
-@media(prefers-reduced-motion:reduce){#introLoader{transition:none}.loaderTile{animation:none}}
-@media(max-width:480px){#siteHeader{padding:12px 16px}#choices{gap:10px}main{padding-top:28px}#choices article{padding-inline:10px}}
-</style>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SQUARE · Home</title>
+<link rel="stylesheet" href="landing.css"><link rel="stylesheet" href="access.css">
 <noscript><style>#introLoader{display:none}</style></noscript>
-<div id="introLoader" role="status" aria-label="Loading SQUARE"><div class="loaderCore"><div class="loaderTile" aria-hidden="true"></div><strong>SQUARE</strong><small>Welcome to your world</small></div></div>
+</head>
+<body>
+<div class="landingScene" aria-hidden="true"><div id="landscape"></div></div>
+<div id="introLoader" role="status" aria-label="Loading SQUARE"><div class="loaderCore"><div class="loaderTile" aria-hidden="true"></div><strong>SQUARE</strong></div></div>
 <header id="siteHeader"><span class="brand"><i></i>SQUARE</span><button id="accountOpen" type="button">Sign up</button></header>
-<main><h1 id="hero">Meet your Echo.</h1><p id="intro">Choose a companion, then start chatting.</p>
-<dialog id="account" aria-labelledby="accountTitle"><div id="accountHead"><h2 id="accountTitle">Create your account</h2><button id="accountClose" aria-label="Close account" type="button">×</button></div>
-<form id="authForm"><input type="email" id="email" autocomplete="email" placeholder="Email address" required><input type="password" id="password" autocomplete="new-password" minlength="8" placeholder="Password · 8+ characters" required><button type="submit" id="authSubmit">Create account</button></form>
-<button type="button" class="secondary" id="authToggle">Already have an account? Sign in</button>
-<div id="accountSigned" hidden><small id="signedIn"></small><button type="button" class="secondary" id="logout">Sign out</button></div>
-<p role="status" id="authStatus"></p></dialog>
-<section id="choices"><article><img src="boy.webp" alt=""><h2>Echo Boy</h2><button aria-label="Preview Echo Boy voice">▶ Hear voice</button><a href="echo.html?echo=boy">Choose Boy →</a></article>
-<article><img src="girl.webp" alt=""><h2>Echo Girl</h2><button aria-label="Preview Echo Girl voice">▶ Hear voice</button><a href="echo.html?echo=girl">Choose Girl →</a></article></section>
-<button type="button" id="guestMode">Chat with Echo <span aria-hidden="true">→</span></button><small id="guestNote">No account needed · Guest quota applies.</small>
-<div id="desktopPanel" hidden><h2>Hey Echo · desktop</h2><label><input type="checkbox" id="listen"> Enable local microphone wake word</label><label><input type="checkbox" id="cameraConsent"> Allow camera for brief expression checks (when Echo wakes or you select Sample Eyes)</label><label><input type="checkbox" id="voiceConsent" checked> Speak a greeting when summoned</label><p class="notice">Camera processing stays on this device. Frames are never uploaded or stored. Expressions are approximate cues. Microphone and camera permissions reset when SQUARE exits.</p><button type="button" id="testEcho">Test Echo without wake word</button><p id="desktopStatus" role="status">Off</p><small>Keyboard shortcut Ctrl + Shift + E · Echo dismisses after 90 seconds.</small></div>
-<small id="sampleStatus" role="status">Voice samples use your browser’s available voices.</small></main>
+<main id="landingHome">
+  <div class="homeContent">
+    <div class="homeMark" aria-hidden="true"><i></i></div>
+    <p class="homeDate" id="homeDate"></p>
+    <h1 id="hero">Your world.<br>Your Echo.</h1>
+    <p id="intro">A companion for every moment.</p>
+    <button type="button" id="guestMode">Continue to chat <span aria-hidden="true">→</span></button>
+    <small id="guestNote">Continue with an account or explore as a guest.</small>
+  </div>
+</main>
+<button id="landingThemes" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7m4 0h7M3 17h13m4 0h1"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="17" r="2"/></svg> Themes</button>
+<dialog id="themeDialog" class="glassDialog" aria-labelledby="themeTitle">
+  <div class="dialogHead"><h2 id="themeTitle">Themes</h2><button id="themeClose" class="iconClose" type="button" aria-label="Close themes">×</button></div>
+  <p>Choose the landscape for your home.</p>
+  <div id="landingThemeOptions"><button type="button" data-theme="Auto">Auto</button><button type="button" data-theme="Spring">Spring</button><button type="button" data-theme="Summer">Summer</button><button type="button" data-theme="Autumn">Autumn</button><button type="button" data-theme="Winter">Winter</button></div>
+</dialog>
+<dialog id="account" class="glassDialog" aria-labelledby="accountTitle">
+  <div class="dialogHead"><h2 id="accountTitle">Create your account</h2><button id="accountClose" class="iconClose" aria-label="Close account" type="button">×</button></div>
+  <form id="authForm"><label class="srOnly" for="email">Email address</label><input type="email" id="email" autocomplete="email" placeholder="Email address" required><label class="srOnly" for="password">Password</label><input type="password" id="password" autocomplete="new-password" minlength="8" placeholder="Password · 8+ characters" required><button type="submit" id="authSubmit" class="primary">Create account</button></form>
+  <button type="button" class="secondary" id="authToggle">Already have an account? Sign in</button>
+  <div id="accountSigned" hidden><small id="signedIn"></small><button type="button" class="secondary" id="logout">Sign out</button></div>
+  <p role="status" id="authStatus"></p>
+  <div id="launchOptions" hidden><button type="button" id="continueAccount" class="primary" hidden>Continue with account →</button><button type="button" id="continueGuest" class="secondary">Continue as guest →</button><small id="launchNote">Guest conversations are temporary and follow the existing daily limits.</small></div>
+</dialog>
+<dialog id="nativeAccess" class="glassDialog" aria-labelledby="nativeAccessTitle"><div class="dialogHead"><h2 id="nativeAccessTitle">Desktop permissions</h2><button id="nativeAccessClose" class="iconClose" type="button" aria-label="Cancel desktop setup">×</button></div>
+<div id="desktopPanel"><h2>Hey Echo · desktop</h2><label><input type="checkbox" id="listen"> Enable local microphone wake word</label><label><input type="checkbox" id="cameraConsent"> Allow camera for brief expression checks (when Echo wakes or you select Sample Eyes)</label><label><input type="checkbox" id="voiceConsent" checked> Speak a greeting when summoned</label><p class="notice">Camera processing stays on this device. Frames are never uploaded or stored. Expressions are approximate cues. Microphone and camera permissions reset when SQUARE exits.</p><button type="button" id="testEcho">Test Echo without wake word</button><p id="desktopStatus" role="status">Off</p><small>Keyboard shortcut Ctrl + Shift + E · Echo dismisses after 90 seconds.</small></div>
+
+<button id="nativeAccessDone" class="primary" type="button">Continue →</button></dialog>
+<dialog id="avatarDialog" class="glassDialog avatarDialog" aria-labelledby="avatarTitle">
+  <div class="dialogHead"><h2 id="avatarTitle">Choose your Echo</h2><button id="avatarClose" class="iconClose" type="button" aria-label="Close avatar selection">×</button></div>
+  <p>Pick the companion you want to meet.</p>
+  <section id="choices"><article><img src="boy.webp" alt="Echo Boy"><h3>Echo Boy</h3><button type="button" class="voicePreview" aria-label="Preview Echo Boy voice">▶ Hear voice</button><a href="echo.html?echo=boy">Choose Boy →</a></article><article><img src="girl.webp" alt="Echo Girl"><h3>Echo Girl</h3><button type="button" class="voicePreview" aria-label="Preview Echo Girl voice">▶ Hear voice</button><a href="echo.html?echo=girl">Choose Girl →</a></article></section>
+  <small id="sampleStatus" role="status">Voice samples use your available voices.</small>
+  <p id="avatarStatus" role="status"></p>
+</dialog>
 <script>
 // Reveal as soon as the page is ready, with a short grace period and an upper bound.
 (function(){const loader=document.getElementById('introLoader'),began=performance.now();let done=false;
 function reveal(){if(done)return;done=true;const delay=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.max(0,500-(performance.now()-began));setTimeout(()=>{loader.classList.add('leaving');setTimeout(()=>loader.hidden=true,400);},delay);}
 window.addEventListener('load',reveal,{once:true});setTimeout(reveal,3500);})();
+
 const msg=document.querySelector('#sampleStatus'),s=window.speechSynthesis;
 let current;
 s?.getVoices();
@@ -72,6 +68,8 @@ document.querySelectorAll('#choices button').forEach((b,i)=>b.onclick=()=>{
  s.speak(u);
 });
 window.addEventListener('pagehide',()=>s?.cancel());
-</script><script src="config.js"></script><script src="vendor/supabase.js"></script><script src="account.js"></script></html>
 
-
+</script>
+<script src="launch-theme.js"></script><script src="config.js"></script><script src="vendor/supabase.js"></script><script src="access.js"></script><script src="account.js"></script>
+</body>
+</html>

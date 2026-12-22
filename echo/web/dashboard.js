@@ -40,8 +40,9 @@
   $('sideChat').onclick=()=>window.EchoChatWorkspace.open();
   $('sideTools').onclick=()=>{$('chatToggle').click();if($('workspacePanel').hidden)$('workspaceToggle').click();};
   window.EchoChatWorkspace.attachHistory($('sideHistoryList'),$('sideNewChat'),$('sideHistoryNote'));
-  $('enter').addEventListener('click',()=>window.EchoChatWorkspace.open());
-  $('chatHistoryToggle').onclick=()=>{if($('echoChat').open)$('echoChat').close();setCollapsed(false);$('sideNewChat').focus();};
+  // Entering the workspace reveals the scene first; Chat opens only on request.
+  $('enter').addEventListener('click',()=>document.getElementById('startChat')?.focus());
+  $('chatHistoryToggle').onclick=()=>{const panel=$('echoChat');const reveal=()=>{setCollapsed(false);$('sideNewChat').focus();};if(panel.open){panel.addEventListener('close',reveal,{once:true});panel.close();}else reveal();};
   $('sideAccount').onclick=()=>{location.href='index.html';};
   eyesToggle.onclick=()=>{if($('echoChat').open)$('echoChat').close();if(collapsed)setCollapsed(false);pane.hidden=!pane.hidden;eyesToggle.setAttribute('aria-expanded',String(!pane.hidden));if(pane.hidden)stop();};
   function stop(){epoch++;camera?.stop();if(native&&state.snapshot().pending?.requested)$('sampleEyes').click();busy=false;sample.textContent='Sample expression';check.disabled=false;status.textContent='Camera off.';}
@@ -81,4 +82,76 @@
   $('echoChat').addEventListener('close',()=>{stop();syncComposerEyes();});
   $('home').addEventListener('click',stop);
   $('chatToggle').addEventListener('click',stop);
+  // Right-side glass dock. Move the real controls, not copies, so all existing
+  // permission, consent, provider, history and workspace listeners keep working.
+  const chat=$('echoChat'),conversation=$('chatConversation'),dock=document.createElement('aside');
+  dock.id='squareRightDock';dock.setAttribute('aria-label','Echo controls');
+  dock.innerHTML=`<div class="dockTop">
+    <button id="echoInfo" class="dockCircle" type="button" title="About this session" aria-label="About this session" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button>
+    <button id="incognitoToggle" class="dockCircle" type="button" aria-pressed="false" title="Incognito off — temporary chat" aria-label="Incognito mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M6 10l2-5h8l2 5m-8 5h4"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/></svg></button><span id="incognitoLabel">Incognito</span>
+    </div>
+    <div id="dockChatActions" class="dockActions" hidden>
+      <div class="dockLabeled" data-label="Mode"><button id="dockMode" class="dockCircle" data-symbol="◉" type="button" title="Mode and mood" aria-label="Mode and mood" aria-expanded="false">Mode &amp; mood</button></div>
+      <div class="dockLabeled" data-label="AI"><button id="dockBrain" class="dockCircle" data-symbol="✧" type="button" title="AI session" aria-label="AI session" aria-expanded="false">AI session</button></div>
+      <div id="dockAttachSlot" class="dockLabeled" data-label="Attach"></div><div id="dockEyesSlot" class="dockLabeled" data-label="Eyes"></div><div id="dockEarsSlot" class="dockLabeled" data-label="Ears"></div><div id="dockWorkspaceSlot" class="dockLabeled" data-label="Tools"></div><div id="dockClearSlot" class="dockLabeled" data-label="Clear"></div>
+    </div>
+    <button id="startChat" type="button" aria-expanded="false" aria-controls="echoChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 20 11Z"/><path d="M9 11h.01m3 0h.01m3 0h.01"/></svg><span>Start chat</span></button>`;
+  main.append(dock);
+  const info=document.createElement('dialog');info.id='echoInfoDialog';info.setAttribute('aria-labelledby','echoInfoTitle');
+  info.innerHTML=`<div class="dockPanelHead"><h2 id="echoInfoTitle">Your Echo session</h2><button id="echoInfoClose" type="button" aria-label="Close info">×</button></div><p>Echo uses your selected mode and mood. Camera and microphone tools only run when you request them.</p><p>Signed-in web chats are saved only in this browser. Incognito opens a separate temporary conversation and hides saved chats; it does not hide you from the AI provider or change usage limits.</p><p>Guest and desktop conversations are already temporary.</p><p id="echoInfoState" role="status"></p>`;
+  main.append(info);
+  const settings=document.createElement('section');settings.id='dockSettings';settings.hidden=true;settings.setAttribute('aria-label','Mode and mood');
+  settings.append(chat.querySelector('.chatModeBar'),chat.querySelector('.chatMoodBar'));main.append(settings);
+  const brainSettings=document.createElement('section');brainSettings.id='dockBrainSettings';brainSettings.hidden=true;brainSettings.setAttribute('aria-label','AI session');
+  brainSettings.append($('brainControls'));main.append(brainSettings);
+  for(const [slot,id,symbol,label] of [
+    ['dockAttachSlot','chatFileButton','＋','Attach text'],
+    ['dockEyesSlot','chatEyes','◎','Eyes'],
+    ['dockEarsSlot','chatMic','♩','Ears'],
+    ['dockWorkspaceSlot','workspaceToggle','▦','Workspace'],
+    ['dockClearSlot','chatClear','⌫','Clear chat']
+  ]){
+    const button=$(id);$(slot).append(button);button.classList.add('dockCircle');button.dataset.symbol=symbol;
+    if(!button.hasAttribute('aria-label'))button.setAttribute('aria-label',label);
+  }
+  const incognito=$('incognitoToggle'),start=$('startChat'),actions=$('dockChatActions'),modeButton=$('dockMode'),brainButton=$('dockBrain'),workspaceButton=$('workspaceToggle');
+  function closeDockPanels(){settings.hidden=true;brainSettings.hidden=true;modeButton.setAttribute('aria-expanded','false');brainButton.setAttribute('aria-expanded','false');}
+  function togglePanel(p,b){const show=p.hidden;closeDockPanels();p.hidden=!show;b.setAttribute('aria-expanded',String(show));if(show)p.querySelector('select,button')?.focus();}
+  modeButton.onclick=()=>togglePanel(settings,modeButton);brainButton.onclick=()=>togglePanel(brainSettings,brainButton);
+  $('echoInfo').onclick=()=>{$('echoInfoState').textContent=window.EchoChatWorkspace.isIncognito()?'Incognito is on.':'Incognito is off.';info.showModal();};
+  $('echoInfoClose').onclick=()=>info.close();
+  incognito.onclick=()=>{
+    const enabled=!window.EchoChatWorkspace.isIncognito();
+    if(enabled&&!window.confirm('Start a temporary Incognito chat? Saved chats will remain intact. Messages still go to the AI provider, and usage limits remain in force.'))return;
+    // Closing an open conversation also cancels the existing Eyes/Ears/Workspace
+    // lifecycles. Reopen only after switching its isolated history mode.
+    const reopen=chat.open;
+    incognito.disabled=true;start.disabled=true;
+    const apply=()=>{
+    const active=window.EchoChatWorkspace.setIncognito(enabled);
+    incognito.setAttribute('aria-pressed',String(active));
+    incognito.title=active?'Incognito on — temporary chat':'Incognito off — temporary chat';
+    $('incognitoLabel').textContent=active?'Incognito on':'Incognito';
+    if(reopen)window.EchoChatWorkspace.open();
+    incognito.disabled=false;start.disabled=false;
+    };
+    if(reopen){chat.addEventListener('close',apply,{once:true});chat.close();}else apply();
+  };
+  function updateDock(){
+    const active=chat.open;actions.hidden=!active;
+    document.body.classList.toggle('chat-open',active);
+    start.setAttribute('aria-expanded',String(active));start.querySelector('span').textContent=active?'Close chat':'Start chat';
+    start.title=active?'Close chat':'Start chat with Echo';
+    const talking=!conversation.hidden;brainButton.hidden=!talking;
+    for(const id of ['dockAttachSlot','dockEyesSlot','dockEarsSlot','dockClearSlot'])$(id).hidden=!talking;
+    workspaceButton.setAttribute('aria-label',talking?'Open Workspace':'Return to chat');workspaceButton.dataset.symbol=talking?'▦':'◫';$('dockWorkspaceSlot').dataset.label=talking?'Tools':'Chat';
+    if(!active||!talking)closeDockPanels();
+  }
+  start.onclick=()=>{if(chat.open)chat.close();else window.EchoChatWorkspace.open();};
+  new MutationObserver(updateDock).observe(chat,{attributes:true,attributeFilter:['open']});
+  new MutationObserver(updateDock).observe(conversation,{attributes:true,attributeFilter:['hidden']});
+  chat.addEventListener('close',()=>{closeDockPanels();updateDock();});
+  $('home').addEventListener('click',()=>{closeDockPanels();if(chat.open)chat.close();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(!settings.hidden||!brainSettings.hidden)){closeDockPanels();}});
+  updateDock();
 })();

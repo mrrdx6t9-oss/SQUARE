@@ -690,6 +690,16 @@ const seasonNames=['Spring','Summer','Autumn','Winter'];
 const events={'10-31':'Halloween','12-24':'Christmas','12-25':'Christmas','1-1':'New Year','12-31':'New Year','2-14':'Valentine’s Day','4-22':'Earth Day'};
 const atlas=new Image();
 let opening=false,land,occasion,weather,latitude=null,requestID=0,expression=girl?7:0;
+if(!standalone){
+  // Consume only an optional hemisphere from the completed onboarding gate.
+  try{
+    const hem=sessionStorage.getItem('square-launch-hemisphere');
+    if(hem==='1'||hem==='-1')latitude=Number(hem);
+    sessionStorage.removeItem('square-launch-hemisphere');
+    const theme=localStorage.getItem('square-launch-theme');
+    if(['Auto',...seasonNames].includes(theme))$w('season').value=theme;
+  }catch{}
+}
 function calendar(date,zone,hem,lat){
   const month=date.getMonth(),hour=date.getHours();
   const south=hem==='South'||(hem==='Auto'&&(lat!==null?lat<0:/^(Australia|Antarctica)\/|^(Pacific\/(Auckland|Fiji|Tongatapu|Chatham|Apia|Port_Moresby)|America\/(Argentina\/.*|Sao_Paulo|Santiago|Lima|Montevideo|Buenos_Aires)|Asia\/Jakarta|Africa\/(Johannesburg|Harare|Maputo|Nairobi)|Indian\/Mauritius)$/.test(zone)));
@@ -1100,7 +1110,7 @@ $('#echoChat').addEventListener('close',()=>moodControls.cancelSample());
 window.addEventListener('pagehide',()=>moodControls.dispose());
 setIdle(standalone);
 // Full SQUARE opens on Home; the compact companion stays in its own mode.
-showWelcome(!standalone);
+showWelcome(!standalone&&new URLSearchParams(location.search).get('launch')!=='1');
 if(desktop){
   document.body.classList.add('desktop');
   setClosed(true);
