@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Choose your Echo · SQUARE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f2f7ff;background:radial-gradient(ellipse at 18% 50%,#163455,transparent 55%),radial-gradient(ellipse at 89% 64%,#371f47,transparent 53%),#070e20;font:16px system-ui,sans-serif;text-align:center;min-height:100svh;display:grid;place-items:center}
+main{width:min(94vw,670px);padding:32px 0}header{letter-spacing:.27em;font-weight:800;font-size:13px}header i{display:inline-block;width:16px;height:16px;border-radius:5px;border:3px solid;transform:rotate(18deg);margin-right:12px;vertical-align:-3px}
+h1{font-size:clamp(30px,7vw,56px);letter-spacing:-.055em;margin:4vh 0 8px}p{margin:0;color:#c0cee4;font-size:clamp(13px,3vw,16px)}
+section{display:flex;gap:clamp(9px,3vw,22px);margin:4vh 0 20px}article{flex:1;min-width:0;border:1px solid #ffffff28;border-radius:26px;background:linear-gradient(#ffffff10,#050d2090);padding:12px clamp(9px,2vw,20px) 20px;--h:#86eeff}article+article{--h:#ffb3d5}
+img{width:100%;height:min(31vh,37vw,260px);object-fit:contain;filter:drop-shadow(0 8px 22px color-mix(in srgb,var(--h) 25%,transparent));animation:float 4s ease-in-out infinite alternate}article+article img{animation-delay:-2s}@keyframes float{to{transform:translateY(-8px)}}@media(prefers-reduced-motion:reduce){img{animation:none}}
+h2{font-size:clamp(19px,4vw,28px);margin:0;letter-spacing:-.04em}button,a{color:var(--h);background:none;border:0;font:600 clamp(13px,3vw,15px) system-ui;cursor:pointer;min-height:44px;display:flex;justify-content:center;align-items:center;gap:8px;text-decoration:none;width:100%}a{background:var(--h);color:#101932;border-radius:16px;margin-top:10px}button:hover,a:hover{filter:brightness(1.12);transform:translateY(-2px)}small{display:block;color:#97adc9;line-height:1.6}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}
+#account,#desktopPanel{margin:18px auto;padding:16px 20px;border:1px solid #ffffff28;border-radius:20px;background:#0714269c;text-align:left;max-width:460px}#account h2,#desktopPanel h2{font-size:20px;margin-bottom:10px}#account input:not([type=checkbox]){display:block;width:100%;margin:8px 0;padding:12px 14px;background:#071324;border:1px solid #ffffff40;border-radius:11px;color:#fff;font:inherit}#account button,#desktopPanel button{background:#86eeff;color:#101932;border-radius:12px;margin-top:8px}#account .secondary{background:transparent;color:#a8c8e2;border:1px solid #ffffff35}#account label,#desktopPanel label{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:14px;line-height:1.35}#authStatus,#desktopStatus{color:#a8c8e2;margin:10px 0;font-size:13px;min-height:1.4em}#account [hidden],#desktopPanel[hidden],section[hidden]{display:none!important}#account small{font-size:12px}#choices a[aria-disabled=true]{opacity:.5;pointer-events:none}#desktopPanel .notice{font-size:12px;color:#a8c8e2}#signedIn{overflow-wrap:anywhere}main{padding:24px 0}[hidden]{display:none!important}
+</style>
+<main><header><i></i>SQUARE</header><h1 id="hero">Welcome to SQUARE</h1><p id="intro">Your companion, your world.</p>
+<div id="account"><h2 id="accountTitle">Create your account</h2>
+<form id="authForm"><input type="email" id="email" autocomplete="email" placeholder="Email address" required><input type="password" id="password" autocomplete="new-password" minlength="8" placeholder="Password · 8+ characters" required><button type="submit" id="authSubmit">Create account</button></form>
+<button type="button" class="secondary" id="authToggle">Already have an account? Sign in</button>
+<button type="button" class="secondary" id="guestMode">Explore as guest</button>
+<div id="accountSigned" hidden><small id="signedIn"></small><button type="button" class="secondary" id="logout">Sign out</button></div>
+<p role="status" id="authStatus"></p></div>
+<section id="choices" hidden><article><img src="boy.webp" alt=""><h2>Echo Boy</h2><button aria-label="Preview Echo Boy voice">▶ Hear voice</button><a href="echo.html?echo=boy">Choose Boy →</a></article>
+<article><img src="girl.webp" alt=""><h2>Echo Girl</h2><button aria-label="Preview Echo Girl voice">▶ Hear voice</button><a href="echo.html?echo=girl">Choose Girl →</a></article></section>
+<div id="desktopPanel" hidden><h2>Hey Echo · desktop</h2><label><input type="checkbox" id="listen"> Enable local microphone wake word</label><label><input type="checkbox" id="cameraConsent"> Allow camera for a brief expression check when Echo wakes</label><label><input type="checkbox" id="voiceConsent" checked> Speak a greeting when summoned</label><p class="notice">Camera processing stays on this device. Frames are never uploaded or stored. Expressions are approximate cues. Microphone and camera permissions reset when SQUARE exits.</p><button type="button" id="testEcho">Test Echo without wake word</button><p id="desktopStatus" role="status">Off</p><small>Keyboard shortcut Ctrl + Shift + E · Echo dismisses after 90 seconds.</small></div>
+<small id="sampleStatus" role="status">Voice samples use your browser’s available voices.</small><small>5.5 · Switch companions in Themes</small></main>
+<script>
+const msg=document.querySelector('#sampleStatus'),s=window.speechSynthesis;
+let current;
+s?.getVoices();
+document.querySelectorAll('#choices button').forEach((b,i)=>b.onclick=()=>{
+ if(!s||!window.SpeechSynthesisUtterance){msg.textContent='Speech unavailable here. You can still explore both companions.';return}
+ s.cancel();
+ const u=current=new SpeechSynthesisUtterance("Hey, I'm Echo! Ready for our next adventure?");
+ const voices=s.getVoices().filter(v=>/^en/i.test(v.lang));
+ const match=i?/zira|samantha|female|hazel|aria|karen|susan|jenny|veena/i:/david|daniel|mark|alex|guy|ravi|\bmale\b/i;
+ u.voice=voices.find(v=>match.test(v.name))||voices[0]||null;
+ u.lang=u.voice?.lang||'en-US';u.pitch=i?1.23:.81;u.rate=i?1.04:.94;
+ msg.textContent='Playing Echo '+(i?'Girl':'Boy')+'…';
+ u.onend=()=>{if(current===u)msg.textContent='Try the other voice or choose your Echo.'};
+ u.onerror=()=>{if(current===u)msg.textContent='Voice unavailable. Try another browser or check device speech settings.'};
+ s.speak(u);
+});
+window.addEventListener('pagehide',()=>s?.cancel());
+</script><script src="config.js"></script><script src="vendor/supabase.js"></script><script src="account.js"></script></html>
+
