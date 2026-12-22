@@ -1,10 +1,12 @@
-const {app, BrowserWindow, ipcMain, session, screen, Tray, Menu, nativeImage, protocol, net, shell, globalShortcut} = require('electron');
+const {app, BrowserWindow, ipcMain, session, screen, Tray, Menu, nativeImage, protocol, net, shell, globalShortcut, dialog} = require('electron');
 const {spawn} = require('node:child_process');
 const {randomUUID} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {classify} = require('./mood.cjs');
+const {createWorkspace,validateRequest} = require('./legacy.cjs');
+const legacy=createWorkspace();
 protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
 const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
@@ -14,6 +16,11 @@ const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main
 const snapshot = () => ({...settings,status,platform:process.platform,active:!!active});
 function persist(){fs.writeFileSync(settingsPath,JSON.stringify({companion:settings.companion,pinned:settings.pinned,position:settings.position}),'utf8');}
 function localPage(w,event){return w && !w.isDestroyed() && event.sender===w.webContents && event.senderFrame?.url?.startsWith('square://app/');}
+// Only the full local Echo renderer may request the workspace; no summoned overlay or remote page.
+function legacyPage(event){
+  if(!localPage(main,event))return false;
+  try{const u=new URL(event.senderFrame.url);return u.protocol==='square:'&&u.host==='app'&&u.pathname==='/echo.html'&&!u.searchParams.has('companion')&&(!main.webContents.mainFrame||event.senderFrame===main.webContents.mainFrame);}catch{return false;}
+}
 function clampBounds(x,y,w,h){
   const {workArea:a}=screen.getDisplayNearestPoint({x:Math.round(x+w/2),y:Math.round(y+h/2)});
   return [Math.round(Math.max(a.x,Math.min(x,a.x+a.width-w))),Math.round(Math.max(a.y,Math.min(y,a.y+a.height-h)))];
@@ -134,6 +141,31 @@ app.whenReady().then(()=>{
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('legacy-status',event=>legacyPage(event)?legacy.status():null);
+  ipcMain.handle('legacy-select',async event=>{
+    if(!legacyPage(event))return null;
+    const result=await dialog.showOpenDialog(main,{title:'Select your trusted SQUARE project folder',properties:['openDirectory']});
+    if(result.canceled||result.filePaths.length!==1)return {ok:false,text:'No project selected.'};
+    const confirm=await dialog.showMessageBox(main,{type:'warning',buttons:['Cancel','Trust this SQUARE project'],defaultId:0,cancelId:0,message:'Use this trusted local SQUARE project?',detail:'SQUARE will run its original Python code on your computer only when you explicitly request a tool. Select only your own verified SQUARE repository or installation. Private account access remains in its separate terminal.'});
+    if(confirm.response!==1||!legacyPage(event))return {ok:false,text:'Project connection cancelled.'};
+    return legacy.select(result.filePaths[0])?{ok:true,text:'Original SQUARE project connected.'}:{ok:false,text:'Choose the repository root containing brain, skills, vault and requirements.txt.'};
+  });
+  ipcMain.handle('legacy-run',async(event,data)=>{
+    if(!legacyPage(event))return {ok:false,text:'Workspace is unavailable in this view.'};
+    const request=validateRequest(data);if(!request)return {ok:false,text:'Unsupported workspace request.'};
+    if(request.kind==='brain'){
+      const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Ask Gemini'],defaultId:0,cancelId:0,message:'Send this question to your configured Gemini Brain?',detail:request.text+'\n\nOnly this question plus the selected mode and mood are sent. No Vault or chat history is attached.'});
+      if(decision.response!==1||!legacyPage(event))return {ok:false,text:'Question was not sent.'};
+    }
+    return legacy.run(request);
+  });
+  ipcMain.handle('legacy-cancel',event=>legacyPage(event)?legacy.cancel():false);
+  ipcMain.handle('legacy-private',async event=>{
+    if(!legacyPage(event))return {ok:false,text:'Workspace is unavailable in this view.'};
+    const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Open trusted terminal'],defaultId:0,cancelId:0,message:'Open the original private SQUARE terminal?',detail:'Use its local Google login, Vault unlock, and private skill confirmations. The Echo panel never receives your passkey, credentials, messages, files, or private results.'});
+    if(decision.response!==1||!legacyPage(event))return {ok:false,text:'Private terminal was not opened.'};
+    return legacy.openPrivate();
+  });
   ipcMain.on('echo-ready',event=>{if(localPage(overlay,event)){overlayReady=true;deliverWake();}});
   ipcMain.on('echo-dismiss',(event,id)=>{if(localPage(overlay,event)&&active?.id===id)finish();});
   ipcMain.on('echo-result',(event,id,scores,reason)=>{if(localPage(overlay,event)&&active?.id===id)receiveResult(scores,typeof reason==='string'?reason.slice(0,90):'');});
@@ -149,5 +181,5 @@ app.whenReady().then(()=>{
   globalShortcut.register('CommandOrControl+Shift+E',()=>wake('test'));
 });
 app.on('second-instance',()=>main?.show());
-app.on('before-quit',()=>{quitting=true;stopListener();finish();globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{quitting=true;legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
 app.on('window-all-closed',()=>{});

@@ -8,3 +8,5 @@ web/vision/vision_bundle.mjs
 *.log
 *.zip
 .vercel/
+__pycache__/
+*.pyc

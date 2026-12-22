@@ -1,6 +1,6 @@
-# SQUARE 5.6 · Echo Chat · Windows preview
+# SQUARE 5.7 · Echo Chat + Workspace · desktop source preview
 
-## Run the portable build
+## Run the 5.6 portable build (historical)
 1. Extract the entire Windows ZIP into a normal folder.
 2. Open **SQUARE Echo.exe**. Do not run the executable directly inside the ZIP.
 3. Use **Explore as guest** immediately, or create an account and confirm by email before signing in.
@@ -37,3 +37,21 @@ Run `npm test` for the original host and classifier tests plus local routing tes
 ## GitHub and Vercel
 
 This 5.6 Electron/web project lives in the repository's `echo/` directory, retaining the earlier Python-based SQUARE implementation at the repository root. Set the Vercel project root to `echo`; the included `vercel.json` defines the install and test/build process. The static deployment excludes all native-only runtime assets. On a fresh checkout run `npm ci --omit=dev` and then `node scripts/build-web.cjs` to create `dist/`. The source includes only the public Supabase publishable key and URL; never commit secret or service-role credentials. Database migrations remain explicit owner-controlled operations, not automatic browser builds.
+
+
+## 5.7 Workspace: connect Parts 1–4 to Echo
+
+Use a trusted checkout of the unified SQUARE GitHub repository. The original Python project remains at the root and the Electron app lives in `echo/`.
+
+1. Install Python and Node.js LTS. In the repository root, create the original Python virtual environment (`py -3 -m venv .venv` on Windows), and install the existing `requirements.txt` into it.
+2. Configure the existing root `.env` locally if needed: `GEMINI_API_KEY`, optional `GEMINI_MODEL`, `OPENWEATHER_API_KEY` and `GNEWS_API_KEY`. Do not place secrets in the web configuration, GitHub, or the chat.
+3. On Windows double-click `echo/start-windows.cmd` (or run `npm ci`, `npm run assets`, and `npm start` from the echo folder).
+4. Open the full Echo chat, then **Tools**. The repository root is recognized when you run from the checkout. For a separately installed desktop app, select your own trusted repository root with **Connect SQUARE folder**.
+5. **Local clock**, **Weather** and **News** use the original allowlisted skills. **Ask Gemini Brain** starts a fresh Python process; the native host confirms the exact question and sends only that question with the selected mode and mood. There is no conversation, Vault, file or account data in the request. Results are ephemeral and are not saved in Echo's Supabase chat history.
+6. **Open private SQUARE terminal** is Windows-only. It launches the original `brain/chat.py` in a separate interactive console. Use the existing authentication, Vault unlock and confirmation flows there. The public panel never gets the passkey or private account responses. This is a launcher, not an embedded private-account API. PDF and legacy voice controls remain in the original terminal.
+
+The web deployment runs a local clock and the existing chat handoffs; it does not access the local Python project, personal files, Vault or private skills. Gemini and public provider requests need your existing valid keys and internet; no new secret is required for the browser. A Windows source run and live provider/account verification are still required before calling this a production release.
+
+### Verification
+
+`npm test` includes allowlist, IPC sender gating, a temporary Python fixture with fake Brain and public skills, error redaction, cancellation and oversized request checks. Python-dependent tests skip only if Python cannot be located (install Python for complete desktop verification). The original clock was also exercised against the actual prior SQUARE Python source.

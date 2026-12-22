@@ -108,9 +108,9 @@
       try{const {error}=await sb.from('echo_chat_turns').insert({...turn,user_id:user,companion});if(error)throw error;if(token===version)setStatus('Built-in replies · Saved privately to your account');}
       catch{if(token===version)setStatus('Reply shown, but cloud save failed.',true);}
     }else saveGuest();
-    if(token===version){busy=false;controls();if(panel.open)input.focus();}
+    if(token===version){busy=false;controls();if(panel.open&&!$('chatConversation').hidden)input.focus();}
   }
-  toggle.onclick=()=>{if(panel.open)return;panel.showModal();init();if(ready)input.focus();};
+  toggle.onclick=()=>{if(panel.open)return;panel.showModal();init();if(ready&&!$('chatConversation').hidden)input.focus();};
   $('chatClose').onclick=()=>panel.close();panel.addEventListener('close',()=>toggle.focus());
   input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,120)+'px';controls();});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(input.value);}});

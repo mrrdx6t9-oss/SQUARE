@@ -1,0 +1,34 @@
+name: SQUARE Echo checks
+on:
+  pull_request:
+    paths:
+      - 'echo/**'
+      - '.github/workflows/echo.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'echo/**'
+      - '.github/workflows/echo.yml'
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: echo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npm test
+      - run: node scripts/build-web.cjs
