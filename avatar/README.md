@@ -50,10 +50,18 @@ Open Themes to put Echo to sleep or wake Echo. Tap a sleeping Echo to wake it. T
 
 Run `node tests/echo_routine.cjs` for clock and interruption tests. The Playwright smoke test accepts an optional CHROMIUM_PATH override.
 
-## 5.4 Float positioning
+## 5.4 Desktop placement
 
-Choose Enter SQUARE → Float, or load the companion view directly. Drag Echo with a mouse, pen or touch. A tap still changes the expression. Releasing near an edge docks to it. Hold Alt during release for precise mouse placement. Dock lets you choose an edge or return to center. Arrow keys move a focused Echo by eight pixels and Shift + arrow docks it.
+Echo stays centered in the app, including Float and the embedded companion. Taps still cycle expressions. Drag, Pin, Dock and keyboard positioning are reserved for the summoned PC overlay. Opening the companion URL alone gives no access to these controls.
 
-Pin locks movement and saves the relative position in this browser when local storage is available. Unpin unlocks the character and removes the saved position. With storage blocked, the pin lasts in the current page. The full page and embedded companion use separate positions. The controls retain a strip at the top. Echo stays within its page or iframe when the viewport changes. The host controls the iframe itself.
+Only the dedicated top-level companion (?companion=1) accepts a preloaded window.squareDesktop bridge. The host must expose connect(handler) and dismiss(id). The handler accepts these events with a unique string id per session.
 
-Run `node tests/echo_float.cjs` for offline placement and interaction tests. The Playwright smoke test covers pointer dragging in a browser.
+- A wake event such as {type:'wake', id:'a', overlayGranted:true} reveals Echo after the host verifies desktop access and recognizes “Hey Echo”.
+- A mood event such as {type:'mood', id:'a', mood:'caring'} animates to chill, caring or playful. Repeated readings are ignored. Reduced motion switches immediately.
+- An end event such as {type:'end', id:'a'} hides Echo. Closing, pressing Escape or leaving the page requests dismissal from the host. Stale mood events are ignored.
+
+Drag to move, release near an edge to dock, or hold Alt for precise placement. Use Dock for a specific edge or center. Arrow keys move a focused Echo and Shift + arrow docks. Pin locks and saves the relative position locally when storage is available. Unpin clears it. Placement is confined to the host viewport.
+
+The native overlay and listener are future 5.5 work. Only enable listening by opt-in. Require separate camera consent and OS permission before automatic sampling on wake. Show a camera indicator and stop capture after a reading, timeout, revocation or dismissal. Leave Echo usable without a camera. Treat facial cues as guesses. This view does not open either device.
+
+Run node tests/echo_float.cjs for simulated bridge and placement checks. The Playwright smoke test checks fixed placement without a host.

@@ -4,17 +4,18 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../avatar/inde
 new vm.Script(source);
 const storage=new Map();
 const local={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
-function frame(localStorage=local){
+function frame(localStorage=local,host=true){
   const nodes={};
   const $=id=>nodes[id]??={style:{},classList:{toggle(){}},setAttribute(k,v){this[k]=v},
     setPointerCapture(){},hasPointerCapture(){return true},releasePointerCapture(){}};
   const document={addEventListener(){}};
+  if(host)document.squareDesktop={connect(){},dismiss(){}};
   const context=vm.createContext({$,document,window:document,standalone:true,localStorage,
-    idle:true,W:360,H:740,draw(){},min:Math.min,max:Math.max,clamp:n=>Math.min(1,Math.max(0,n)),
+    idle:true,closed:false,W:360,H:740,draw(){},min:Math.min,max:Math.max,clamp:n=>Math.min(1,Math.max(0,n)),
     f:0,names:['one','two'],choose(i){context.f=i}});
   vm.runInContext(source.slice(source.indexOf('const hitEcho='),source.indexOf('function setIdle('))+
     source.slice(source.indexOf('hitEcho.onclick='),source.indexOf('modes.onchange='))+
-    'layoutFloat();',context);
+    'if(desktop)session="wake-1";layoutFloat();',context);
   return {hit:$('#hit'),pin:$('#pinEcho'),dock:$('#dockEcho'),context,
     point:()=>JSON.parse(vm.runInContext('JSON.stringify(anchor)',context))};
 }
@@ -46,3 +47,28 @@ hit.onkeydown({key:'ArrowDown',shiftKey:true,preventDefault(){},stopPropagation(
 assert.equal(point().y,1);
 const unavailable=frame({});unavailable.pin.onclick();assert(unavailable.dock.disabled);
 console.log('Float movement, tap, cancellation, edges, pin, storage fallback and five viewport sizes passed');
+
+const plain=frame(local,false);
+plain.hit.onpointerdown(event(100,100));plain.hit.onpointerup(event(270,300));
+plain.pin.onclick();plain.dock.value='bottom';plain.dock.onchange();
+assert.deepEqual(plain.point(),{x:.5,y:.5});
+assert.equal(storage.size,0);
+const host=frame().context;
+vm.runInContext("session=null",host);
+host.document.body={classList:{add(){}}};host.setIdle=()=>{};host.setClosed=value=>host.closed=value;
+host.paused=false;host.t=2;host.scenes=[['Chill'],['Caring'],['Playful']];host.scene=i=>host.m=i;
+host.desktopEvent({type:'wake',id:'a',overlayGranted:false});
+assert.equal(host.movable(),false);
+host.desktopEvent({type:'wake',id:'b',overlayGranted:true});
+assert.equal(host.movable(),true);
+host.desktopEvent({type:'mood',id:'a',mood:'caring'});
+assert.equal(host.m,0);
+host.desktopEvent({type:'mood',id:'b',mood:'chill'});assert.equal(host.change,2);
+host.t=3;host.desktopEvent({type:'mood',id:'b',mood:'chill'});assert.equal(host.change,2);
+host.desktopEvent({type:'mood',id:'b',mood:'playful'});
+assert.equal(host.m,2);
+host.document.body={classList:{remove(){}}};
+host.desktopEvent({type:'end',id:'b'});
+assert.equal(host.movable(),false);
+host.desktopEvent({type:'mood',id:'b',mood:'caring'});
+assert.equal(host.m,2);

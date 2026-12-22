@@ -19,19 +19,22 @@ body.idle{background:transparent}
 .idle :is(strong,#mode,#tones,footer){display:none}
 .idle #hideEcho{display:block}
 #pinEcho,#dockEcho{display:none}
-.idle :is(#pinEcho,#dockEcho){display:block;min-height:40px;padding:8px 13px}
+.idle.summoned :is(#pinEcho,#dockEcho){display:block;min-height:40px;padding:8px 13px}
 .idle #pinEcho[aria-pressed=true]{background:#9beeff;color:#09203b}
 .idle #dockEcho:disabled{opacity:.6;cursor:default}
-.idle #hit{cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none;padding:0}
-.idle #hit:active{cursor:grabbing}
+.idle #hit{top:54%;width:min(58vw,50vh)}
+.desktop #compact,.desktop #restoreEcho{display:none!important}
+.desktop:not(.summoned) main{visibility:hidden}
+.idle.summoned #hit{cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none;padding:0}
+.idle.summoned #hit:active{cursor:grabbing}
 .idle #hit.pinned{cursor:pointer}
 .idle #hit:focus-visible{outline-color:#62dfff;box-shadow:0 0 0 4px #09203b}
 @media(max-width:400px){
- body.idle header{padding:4px;gap:3px;justify-content:center}
- body.idle header :is(#pinEcho,#dockEcho,#compact,#pause,#hideEcho){padding:0;font-size:12px;flex:none}
- body.idle #pinEcho{width:45px}body.idle #dockEcho{width:58px}
- body.idle #compact{width:53px}body.idle :is(#pause,#hideEcho){width:31px;height:40px}
- body.idle header #hideEcho{font-size:20px}
+ body.idle.summoned header{padding:4px;gap:3px;justify-content:center}
+ body.idle.summoned header :is(#pinEcho,#dockEcho,#compact,#pause,#hideEcho){padding:0;font-size:12px;flex:none}
+ body.idle.summoned #pinEcho{width:45px}body.idle.summoned #dockEcho{width:58px}
+ body.idle.summoned #compact{width:53px}body.idle.summoned :is(#pause,#hideEcho){width:31px;height:40px}
+ body.idle.summoned header #hideEcho{font-size:20px}
 }
 @media(max-width:480px){
   header{gap:5px;padding-inline:8px}
@@ -369,9 +372,16 @@ let closed = false;
 
 // Float coordinates are fractions of the travel available to the whole sprite.
 const hitEcho=$('#hit'), pinEcho=$('#pinEcho'), dockEcho=$('#dockEcho');
-const anchorKey='square.echo.float.v1.'+(standalone?'embedded':'page');
+// Only a dedicated host can deliver a wake session. A query string alone never enables placement.
+const desktop=standalone && window.self===window.top &&
+  typeof window.squareDesktop?.connect==='function' &&
+  typeof window.squareDesktop?.dismiss==='function' ? window.squareDesktop : null;
+let session=null, receivedMood=false;
+const anchorKey='square.echo.desktop.v1';
+function movable(){return !!desktop && !!session && idle && !closed}
+
 let anchor={x:.5,y:.5}, locked=false, drag=null, suppressTap=false;
-try {
+if(desktop)try {
   const saved=JSON.parse(localStorage.getItem(anchorKey));
   if(saved && [saved.x,saved.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1)){
     anchor={x:saved.x,y:saved.y};locked=true;
@@ -397,7 +407,7 @@ function floatDrop(bounds,x,y,snap){
   return {x:fraction(x-bounds.left,bounds.dx),y:fraction(y-bounds.top,bounds.dy)};
 }
 function layoutFloat(){
-  if(!idle)return;
+  if(!movable())return;
   const bounds=floatBounds(W,H),point=floatPoint(bounds,anchor);
   Object.assign(hitEcho.style,{left:point.x+'px',top:point.y+'px',width:bounds.size+'px'});
   hitEcho.title=locked?'Pinned · tap to change expression':'Drag to move · tap to change expression';
@@ -408,6 +418,7 @@ function layoutFloat(){
   hitEcho.classList.toggle('pinned',locked);
 }
 function moveEcho(next){
+  if(!movable())return;
   anchor=next;layoutFloat();draw();
 }
 function cancelDrag(){
@@ -418,6 +429,7 @@ function cancelDrag(){
   moveEcho(old.origin);
 }
 pinEcho.onclick=()=>{
+  if(!movable())return;
   cancelDrag();
   locked=!locked;
   try {
@@ -428,7 +440,7 @@ pinEcho.onclick=()=>{
 };
 dockEcho.onchange=()=>{
   const edge=dockEcho.value;dockEcho.selectedIndex=0;
-  if(locked||!edge)return;
+  if(!movable()||locked||!edge)return;
   cancelDrag();
   const positions={left:{...anchor,x:0},right:{...anchor,x:1},
     top:{...anchor,y:0},bottom:{...anchor,y:1},center:{x:.5,y:.5}};
@@ -436,7 +448,7 @@ dockEcho.onchange=()=>{
 };
 hitEcho.onpointerdown=e=>{
   suppressTap=false;
-  if(!idle||locked||drag||!e.isPrimary||e.button!==0)return;
+  if(!movable()||locked||drag||!e.isPrimary||e.button!==0)return;
   hitEcho.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,origin:anchor,moved:false};
 };
@@ -456,7 +468,7 @@ hitEcho.onpointercancel=hitEcho.onlostpointercapture=e=>{
   if(drag?.id===e.pointerId)cancelDrag();
 };
 hitEcho.onkeydown=e=>{
-  if(!idle||!e.key.startsWith('Arrow'))return;
+  if(!movable()||!e.key.startsWith('Arrow'))return;
   e.preventDefault();e.stopPropagation();
   if(locked||drag)return;
   const b=floatBounds(W,H),p=floatPoint(b,anchor),step=e.shiftKey?max(W,H):8;
@@ -466,7 +478,33 @@ hitEcho.onkeydown=e=>{
 window.addEventListener('blur',cancelDrag);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag()});
 
+function finishSession(notify){
+  if(!session)return;
+  const id=session;
+  cancelDrag();session=null;
+  document.body.classList.remove('summoned');
+  setClosed(true);
+  if(notify)desktop.dismiss(id);
+}
+function desktopEvent(event){
+  if(!desktop||!event||typeof event.id!=='string'||!event.id)return;
+  if(event.type==='wake'){
+    if(session||event.overlayGranted!==true)return;
+    session=event.id;receivedMood=false;
+    document.body.classList.add('summoned');
+    setIdle(true);scene(0);start=Infinity;
+    setClosed(false);return;
+  }
+  if(!session||event.id!==session)return;
+  if(event.type==='end'){finishSession(false);return}
+  if(event.type!=='mood'||!['chill','caring','playful'].includes(event.mood))return;
+  const next=scenes.findIndex(row=>row[0].toLowerCase()===event.mood);
+  if(receivedMood&&next===m)return;
+  receivedMood=true;
+  scene(next);change=paused?-5:t;start=Infinity;
+}
 function setIdle(active) {
+  if(desktop&&!active)return;
   cancelDrag();
   if(!active){
     hitEcho.removeAttribute('style');hitEcho.setAttribute('aria-label','Next expression');
@@ -490,6 +528,8 @@ function syncPlayback() {
 }
 
 function setClosed(value) {
+  if(desktop&&value&&session)return finishSession(true);
+  if(desktop&&!value&&!session)return;
   cancelDrag();
   closed = value;
   document.querySelector('main').hidden = closed;
@@ -834,14 +874,34 @@ c=ctx;c.clearRect(0,0,W,H);let v=min(1,(t-change)/.75);
 if(opening){landscape();whiteEcho();return}
 if(idle){
   // Preserve the approved geometry while reserving space for controls.
-  const bounds=floatBounds(W,H),point=floatPoint(bounds,anchor);
+  const bounds=floatBounds(W,H);
+  const point=movable()?floatPoint(bounds,anchor):{x:W/2,y:(H+46)/2};
+  const size=movable()?bounds.size:min(W,max(1,H-60));
   const w = W, h = H;
   c.save();
   c.translate(point.x,point.y);
-  c.scale(bounds.size/450,bounds.size/450);
+  c.scale(size/450,size/450);
   W=415; H=610;
-  c.translate(-W/2, m===1 ? -320 : -275);
-  try { robot(m,1); }
+  try {
+    // Collapse the outgoing silhouette into a halo, then spring into the new pose.
+    const shifting=movable()&&v<1&&!paused;
+    const k=shifting&&v<.42?prev:m;
+    if(shifting){
+      const pulse=sin(PI*v);
+      const scale=v<.42?1-.82*ease(v/.42):.18+.82*ease((v-.42)/.42)+.09*sin(PI*clamp((v-.59)/.41));
+      c.globalAlpha=pulse*.85;
+      c.strokeStyle=scenes[m][1];c.lineWidth=5;
+      c.beginPath();c.arc(0,0,45+155*ease(v),0,2*PI);c.stroke();
+      for(let i=0;i<10;i++){
+        const angle=i*PI/5+v*.65,r=70+126*ease(v);
+        star(r*cos(angle),r*sin(angle),10*pulse,i%2?'white':scenes[m][1]);
+      }
+      c.globalAlpha=clamp(abs(v-.42)*7);
+      c.rotate(.12*sin(2*PI*v));c.scale(scale,scale);
+    }
+    c.translate(-W/2,k===1?-320:-275);
+    robot(k,1);
+  }
   finally { W=w; H=h; c.restore(); }
   return;
 }
@@ -869,5 +929,11 @@ resize();
 scene(location.hash==='#hyper'?4:0);
 setIdle(standalone);
 showWelcome(opening);
+if(desktop){
+  document.body.classList.add('desktop');
+  setClosed(true);
+  desktop.connect(desktopEvent);
+  window.addEventListener('pagehide',()=>finishSession(true));
+}
 syncPlayback();
 </script></html>
