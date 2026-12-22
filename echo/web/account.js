@@ -63,7 +63,9 @@
       if(user){const {error}=await sb.from('echo_preferences').upsert({user_id:user.id,companion,updated_at:new Date().toISOString()});if(error){status('Could not save preference: '+error.message);return;}}
       localStorage.setItem('square-companion',companion);
       if(desktop)await desktop.configure({companion});
-      location.assign(link.href);
+      const target=new URL(link.href);
+      if(!desktop)target.searchParams.set('access','1');
+      location.assign(target.href);
     }finally{busy=false;}
   });
   if(desktop){
