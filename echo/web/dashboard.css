@@ -7,9 +7,10 @@ body.dashboard:not(.opening) main>header,body.dashboard:not(.opening) main>foote
   --rail:258px;position:absolute;z-index:5;top:12px;bottom:12px;left:12px;width:var(--rail);
   flex-direction:column;gap:8px;padding:12px;border:1px solid #ffffff35;border-radius:25px;
   background:linear-gradient(145deg,#0a172ad9,#1023379e 62%,#071d2baa);backdrop-filter:blur(24px) saturate(1.25);
-  box-shadow:0 12px 36px #0004;color:#f3f8ff;overflow:auto;scrollbar-width:thin;
+  box-shadow:0 12px 36px #0004;color:#f3f8ff;overflow:auto;scrollbar-width:none;
   transition:width .18s ease;
 }
+#squareSidebar::-webkit-scrollbar{display:none}
 #squareSidebar.collapsed{--rail:62px;padding:8px;overflow:hidden}
 #squareSidebar .sideTop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 10px}
 #squareSidebar .sideBrand{font-weight:760;letter-spacing:.14em;font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap}
