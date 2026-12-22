@@ -49,3 +49,28 @@ The welcome screen uses device time. From 05:00 to 11:59 Echo wakes, stretches b
 Open Themes to put Echo to sleep or wake Echo. Tap a sleeping Echo to wake it. Tapping an awake Echo interrupts the gesture and cycles expressions. A manual choice lasts until the next sleep or wake boundary or re-entry through Home. Reduced motion starts paused with static poses. The five worlds and embedded Float view keep their existing behavior.
 
 Run `node tests/echo_routine.cjs` for clock and interruption tests. The Playwright smoke test accepts an optional CHROMIUM_PATH override.
+
+## 5.4 Desktop placement
+
+Echo stays centered in the app, including Float and the embedded companion. Taps still cycle expressions. Drag, Pin, Dock and keyboard positioning are reserved for the summoned PC overlay. Opening the companion URL alone gives no access to these controls.
+
+Only the dedicated top-level companion (?companion=1) accepts a preloaded window.squareDesktop bridge. The host must expose connect(handler) and dismiss(id). The handler accepts these events with a unique string id per session.
+
+- A wake event such as {type:'wake', id:'a', overlayGranted:true} reveals Echo after the host verifies desktop access and recognizes “Hey Echo”.
+- A mood event such as {type:'mood', id:'a', mood:'caring'} animates to chill, caring or playful. Repeated readings are ignored. Reduced motion switches immediately.
+- An end event such as {type:'end', id:'a'} hides Echo. Closing, pressing Escape or leaving the page requests dismissal from the host. Stale mood events are ignored.
+
+Drag to move, release near an edge to dock, or hold Alt for precise placement. Use Dock for a specific edge or center. Arrow keys move a focused Echo and Shift + arrow docks. Pin locks and saves the relative position locally when storage is available. Unpin clears it. Placement is confined to the host viewport.
+
+The native overlay and listener are future 5.5 work. Only enable listening by opt-in. Require separate camera consent and OS permission before automatic sampling on wake. Show a camera indicator and stop capture after a reading, timeout, revocation or dismissal. Leave Echo usable without a camera. Treat facial cues as guesses. This view does not open either device.
+
+Run node tests/echo_float.cjs for simulated bridge and placement checks. The Playwright smoke test checks fixed placement without a host.
+
+## Echo Boy and Echo Girl
+
+After first Google sign-in, select 1 or 2 in terminal setup. Try preview 1 or preview 2 first. Spoken replies are a separate choice. Older profiles keep the original look and silent replies until changed.
+
+- /echo boy or /echo girl saves a choice for this local profile without rerunning setup.
+- /echo open launches the selected avatar. Reopen after switching. The page receives only the variant through ?echo=girl or ?echo=boy. A future desktop host should pass the same parameter alongside companion=1.
+- /voice preview plays a sample. /voice on and /voice off control automatic AI reply playback. Local Windows SAPI prefers installed male or female voices, falling back to the default with different pitches and rates. Playback is synchronous and limited to 600 characters. Other platforms retain text.
+- Girl adds a ribbon, lashes, blush and signature expressions. Both keep the same mood detection, routine and full expression picker.

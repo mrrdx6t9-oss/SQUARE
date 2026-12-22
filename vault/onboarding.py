@@ -1,3 +1,4 @@
+import echo_voice
 import getpass
 
 import lock as lk
@@ -41,6 +42,8 @@ def run(google_name, existing=None):
     default = up.clean_name((existing or {}).get("name") or (google_name or "").split(" ")[0])
     try:
         print("\nHey! I'm your new assistant. Let's get to know each other.")
+        style = echo_voice.choose(existing)
+        aloud = _ask_yes_no("Read AI replies aloud on this PC? Change anytime with /voice")
         ans = input(f"What should I call you? (Press Enter to keep '{default}'): ")
         name = up.clean_name(ans, default) if ans.strip() else default
         print(f"\nNice to meet you, {name}!")
@@ -63,5 +66,5 @@ def run(google_name, existing=None):
     profile["passkey_hash"] = passkey_hash
     profile["failed_attempts"] = 0
     profile["locked_until"] = 0
-    profile.setdefault("settings", {})
+    profile["settings"] = dict(echo_voice.settings(existing), echo=style, echo_aloud=aloud)
     return profile

@@ -41,6 +41,18 @@ async function run() {
       await page.click('#hideEcho');
       assert(await page.isVisible('#restoreEcho'));
     }
+    await page.goto(url + '?companion=1');
+    const hit=page.locator('#hit');
+    const rect=await hit.boundingBox();
+    const initialFace=await page.evaluate(()=>f);
+    await page.mouse.move(rect.x+rect.width/2, rect.y+rect.height/2);
+    await page.mouse.down();
+    await page.mouse.move(985,325,{steps:6});
+    await page.mouse.up();
+    assert.equal(await page.evaluate(()=>anchor.x),.5);
+    assert(await page.isHidden('#pinEcho'));
+    assert(await page.isHidden('#dockEcho'));
+    assert.equal(await page.evaluate(()=>movable()),false);
     await page.goto(url);
     await page.evaluate(() => Promise.all([atlas, ...festivalArt].map(image => image.decode())));
     await page.click('#enter');
