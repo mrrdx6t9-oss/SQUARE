@@ -73,3 +73,15 @@ raw frame or score sharing with Brain, or account schema change. Missing
 and stale samples preserve the last selected mood. Existing standalone
 Python Eyes is not restarted or replaced. The synthetic provider and mocked
 IPC tests do not establish physical device or inference accuracy.
+
+### Part 1 Step 5 — native PDF Teacher
+The PDF Teacher tool uses a native one-file picker and consent, bounded
+local PDF snapshot, and isolated Python worker with the original teacher
+prompts and selected mood. Explicit questions resend the document inline
+without creating an uploaded Gemini Files API resource; no IPC path or
+document bytes are accepted from the renderer. Session and transcript
+remain in memory; nothing is added to Supabase, Vault or ordinary AI
+history. Native limit 10 MiB; the original terminal remains compatible
+with its separate 20 MiB upload path and explicit cleanup warning.
+Provider and physical Windows QA pending. All Part 1 integration code is
+now on review branches; no release, deployment or merge is implied.

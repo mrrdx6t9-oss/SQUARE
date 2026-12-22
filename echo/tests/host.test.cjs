@@ -2,13 +2,14 @@ const {test}=require('node:test');const assert=require('node:assert/strict');con
 test('desktop host gates wake session, camera, movement and dismissal',async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'square-test-'));
   const handlers={},events={},windows=[];
-  let permissionRequest, consent=0;
+  let permissionRequest, consent=0, picks=0,picked=null;
+  const samplePdf=path.join(root,'notes.pdf');fs.writeFileSync(samplePdf,'%PDF-1.4 test');
   class WC extends EventEmitter{constructor(){super();this.sent=[];}setWindowOpenHandler(){}send(...a){this.sent.push(a);}}
   class Window extends EventEmitter{constructor(opts){super();this.webContents=new WC();this.bounds={x:0,y:0,width:opts.width,height:opts.height};this.showing=false;windows.push(this);}setAlwaysOnTop(){}setPosition(x,y){Object.assign(this.bounds,{x,y});}getBounds(){return {...this.bounds};}show(){this.showing=true;}showInactive(){this.show();}hide(){this.showing=false;}loadURL(u){this.url=u;return Promise.resolve();}isDestroyed(){return false;}destroy(){this.emit('closed');}}
   class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
   const app=new EventEmitter();Object.assign(app,{requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getPath:()=>root,quit(){}});
   const area={workArea:{x:0,y:0,width:1600,height:900}};
-  const electron={app,dialog:{showMessageBox:async()=>({response:consent})},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers[name]=fn,on:(name,fn)=>events[name]=fn},session:{defaultSession:{setPermissionRequestHandler:f=>permissionRequest=f,setPermissionCheckHandler(){}}},screen:{getDisplayNearestPoint:()=>area,getPrimaryDisplay:()=>area},Tray,Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({resize:()=>null})},protocol:{registerSchemesAsPrivileged(){},handle(){}},net:{},shell:{},globalShortcut:{register(){},unregisterAll(){}}};
+  const electron={app,dialog:{showMessageBox:async()=>({response:consent}),showOpenDialog:async()=>{picks++;return {canceled:!picked,filePaths:picked?[picked]:[]};}},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers[name]=fn,on:(name,fn)=>events[name]=fn},session:{defaultSession:{setPermissionRequestHandler:f=>permissionRequest=f,setPermissionCheckHandler(){}}},screen:{getDisplayNearestPoint:()=>area,getPrimaryDisplay:()=>area},Tray,Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({resize:()=>null})},protocol:{registerSchemesAsPrivileged(){},handle(){}},net:{},shell:{},globalShortcut:{register(){},unregisterAll(){}}};
   const original=Module._load;Module._load=function(name,...args){if(name==='electron')return electron;return original.call(this,name,...args);};
   try{
     require('../desktop/main.cjs');
@@ -23,6 +24,7 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     assert.equal(handlers['ears-status'](appEvt),null);
     assert.equal(handlers['ears-status'](overEvt),null);
     assert.equal(handlers['brain-status'](overEvt),null);
+    assert.equal((await handlers['pdf-open'](overEvt)).ok,false);assert.equal(picks,0);
     assert.equal((await handlers['brain-start'](overEvt)).ok,false);
     assert.equal((await handlers['ears-start'](overEvt)).ok,false);
     assert.equal(handlers['ears-cancel'](overEvt),false);
@@ -42,6 +44,16 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     main.webContents.emit('did-start-navigation');
     assert.equal((await handlers['brain-ask'](echoEvt,brainSession.id,{text:'hello',mode:'friendly',mood:'chill'})).reset,true);
 
+    assert.equal((await handlers['pdf-open'](echoEvt,'arbitrary-path')).ok,false);assert.equal(picks,0);
+    assert.equal((await handlers['pdf-ask'](echoEvt,'unapproved',{text:'hello',mode:'teacher',mood:'chill'})).ok,false);
+    assert.equal((await handlers['pdf-open'](echoEvt)).ok,false);
+    picked=samplePdf;consent=0;assert.equal((await handlers['pdf-open'](echoEvt)).ok,false);
+    consent=1;const doc=await handlers['pdf-open'](echoEvt);assert.equal(doc.ok,true);
+    assert.equal(doc.name,'notes.pdf');assert.equal(typeof doc.size,'number');assert.equal(doc.data,undefined);
+    assert.equal((await handlers['brain-start'](echoEvt)).ok,false);assert.equal((await handlers['pdf-open'](echoEvt)).ok,false);
+    assert.equal(handlers['pdf-end'](overEvt,doc.id),false);assert.equal(handlers['pdf-end'](echoEvt,'wrong'),false);
+    main.webContents.emit('did-start-navigation');
+    assert.equal((await handlers['pdf-ask'](echoEvt,doc.id,{text:'hello',mode:'teacher',mood:'chill'})).reset,true);
     assert.equal(await handlers['legacy-run'](overEvt,{kind:'skill',name:'time',text:''}).then(x=>x.ok),false);
     assert.equal(await handlers['legacy-run'](echoEvt,{kind:'skill',name:'gmail',text:''}).then(x=>x.ok),false);
     events['echo-ready'](overEvt);
