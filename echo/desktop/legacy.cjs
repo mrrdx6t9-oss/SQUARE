@@ -78,6 +78,6 @@ function createWorkspace(options={}){
       proc.on('close',code=>resolve(code===0?safe(true,'Private SQUARE terminal launched. Unlock the Vault and use the original commands there.'):safe(false,'Could not open the private terminal. Check Python and the original SQUARE setup.')));
     });
   }
-  return {status,select,run,cancel,openPrivate};
+  return {status,select,run,cancel,openPrivate,getRoot:()=>root};
 }
 module.exports={createWorkspace,projectRoot,validateRequest,choosePython};

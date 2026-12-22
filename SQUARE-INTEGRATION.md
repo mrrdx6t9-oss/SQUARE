@@ -45,3 +45,13 @@ configuration, local diagnostics and tests. Persistent native chat, full
 mode/mood synchronization, and complete PDF Teacher integration remain
 subsequent steps. Real credentials and physical Windows behavior are not
 verified by the synthetic tests.
+
+### Part 1 Step 2 — persistent native AI session
+The full Echo chat now offers opt-in Gemini conversation via a persistent
+local Python child using the shared Step 1 Brain. Prior successful AI turns
+are bounded in process memory. Offline history and cloud account storage
+remain separate, with no Vault, file, or private-skill IPC. Native consent,
+session IDs, bounded JSON lines, timeout/cancel and renderer lifecycle resets
+are enforced. The browser retains its original offline/handoff behavior.
+Automated tests exercise a real Python worker with a synthetic provider and
+mocked renderer/host; live Gemini and physical Windows UI QA remain pending.
