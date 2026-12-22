@@ -86,3 +86,10 @@ body:is(.opening,.idle,.embed,.desktop) #chatToggle{display:none!important}
 #echoChat .brainControls[hidden],#echoChat .brainControls button[hidden]{display:none!important}
 #echoChat .brainControls #brainNotice{font-size:10px;color:var(--chat-muted);flex:1;min-width:90px;line-height:1.3}
 #echoChat .brainControls #brainToggle[aria-pressed="true"]{color:var(--chat-accent,#39d6dd);border-color:var(--chat-accent,#39d6dd)}
+
+
+/* Shared mode selector is accessible inside the modal, including Workspace. */
+#echoChat .chatModeBar{flex:none;display:flex;align-items:center;gap:9px;padding:8px 14px;border-bottom:1px solid #ffffff20;background:#07162875}
+#echoChat .chatModeBar label{font-size:11px;font-weight:650;color:var(--chat-muted)}
+#echoChat .chatModeBar select{flex:none;max-width:120px;border:1px solid #ffffff30;background:#10283c;color:#f3faff;font:600 12px system-ui;border-radius:10px;padding:7px 9px;cursor:pointer;outline-color:var(--chat-accent,#39d6dd)}
+#echoChat #conversationModeHint{min-width:0;font-size:11px;line-height:1.3;color:var(--chat-muted)}

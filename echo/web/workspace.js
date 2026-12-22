@@ -54,7 +54,7 @@
     e.preventDefault();if(busy)return;const name=tool.value;
     if(name==='time'&&!status?.available){show(new Intl.DateTimeFormat(undefined,{dateStyle:'full',timeStyle:'medium'}).format(new Date()));return;}
     if(!native||!status?.available)return;
-    const text=input.value.trim(), mode=$('mode').value.toLowerCase(), mood=(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase();
+    const text=input.value.trim(), mode=window.EchoModes?window.EchoModes.current(window.EchoModeState,$('mode').value):$('mode').value.toLowerCase(), mood=(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase();
     if(input.required&&!text){show('Enter '+(name==='brain'?'a question.':'a city.'),true);return;}
     const request=name==='brain'?{kind:'brain',text,mode,mood}:{kind:'skill',name,text:name==='time'?'':text};
     const token=++epoch;busy=true;show(name==='brain'?'Waiting for confirmation…':'Running tool…');controls();

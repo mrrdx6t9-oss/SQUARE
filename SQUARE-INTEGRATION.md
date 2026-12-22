@@ -55,3 +55,10 @@ session IDs, bounded JSON lines, timeout/cancel and renderer lifecycle resets
 are enforced. The browser retains its original offline/handoff behavior.
 Automated tests exercise a real Python worker with a synthetic provider and
 mocked renderer/host; live Gemini and physical Windows UI QA remain pending.
+
+### Part 1 Step 3 — shared conversation modes
+The scene header, Chat/Tools selector, local reply style and Python Brain
+requests now share the same four role definitions. Mode changes affect future
+requests only, preserve active native AI history, and never alter mood.
+Full mood and Eyes integration remains Step 1.4. Mode state is page-local;
+independent terminals keep their own mode. No storage or consent expansion.
