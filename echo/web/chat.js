@@ -6,6 +6,15 @@
   const companion=new URLSearchParams(location.search).get('echo')==='girl'?'girl':'boy';
   const name='Echo '+(companion==='girl'?'Girl':'Boy'), avatar=companion+'.webp', guestKey='square-chat-guest-v1:'+companion;
   const engine=window.EchoChatEngine;
+  const modeApi=window.EchoModes;
+  const currentMode=()=>modeApi?modeApi.current(window.EchoModeState,$('mode').value):String($('mode').value||'friendly').toLowerCase();
+  const modeName=id=>modeApi?.definitions[id]?.label||({friendly:'Friendly',teacher:'Teacher',pa:'PA',opponent:'Opponent'}[id]||'Friendly');
+  function updateSuggestions(id,definition){
+    const buttons=[...document.querySelectorAll('[data-chat-prompt]')];
+    definition.suggestions.forEach(([prompt,label],i)=>{if(buttons[i]){buttons[i].dataset.chatPrompt=prompt;buttons[i].textContent=label;}});
+  }
+  window.EchoModeState?.subscribe(updateSuggestions);
+
   const brain=location.protocol==='square:'?window.squareBrain:null;
   const brainToggle=$('brainToggle'),brainCancel=$('brainCancel'),brainNotice=$('brainNotice');
   let aiSession=null, aiTurns=[], aiEpoch=0, aiStarting=false, aiBusy=false;
@@ -65,7 +74,7 @@
     if(!visible.length&&!pending){if(ready)welcome();}
     for(const turn of visible){
       const d=new Date(turn.created_at);
-      log.append(element('div','chatTime',Number.isNaN(+d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})));
+      log.append(element('div','chatTime',(Number.isNaN(+d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(turn.route==='ai'&&turn.mode?' · '+modeName(turn.mode):'')));
       bubble(turn.prompt,'user');bubble(turn.reply,'echo',turn);
     }
     if(pending)bubble(pending,'user');
@@ -142,9 +151,9 @@
   async function submitBrain(prompt){
     if(!aiSession||aiBusy||aiStarting||busy)return;
     const id=aiSession,token=aiEpoch;
-    const request={text:prompt,mode:$('mode').value.toLowerCase(),
+    const request={text:prompt,mode:currentMode(),
       mood:(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase()};
-    input.value='';input.style.height='';aiBusy=true;typing.hidden=false;render(prompt);
+    input.value='';input.style.height='';aiBusy=true;typing.hidden=false;setStatus('Gemini · replying in '+modeName(request.mode)+' mode…');render(prompt);
     try{
       const result=await brain.ask(id,request);
       if(token!==aiEpoch||id!==aiSession)return;
@@ -152,7 +161,7 @@
       if(!result?.ok){
         input.value=prompt;setStatus(result?.text||'Brain could not answer. Try again.',true);return;
       }
-      aiTurns.push({id:uuid(),prompt,reply:result.text,route:'ai',created_at:new Date().toISOString()});
+      aiTurns.push({id:uuid(),prompt,reply:result.text,route:'ai',mode:request.mode,created_at:new Date().toISOString()});
       aiTurns=aiTurns.slice(-100);
       setStatus('Gemini session · memory only');
     }catch{if(token===aiEpoch)endBrain('Brain disconnected. Start a new AI session.');}
@@ -169,7 +178,7 @@
   async function submit(prompt){
     prompt=String(prompt).trim().slice(0,2000);if(!prompt||!ready||busy||aiStarting||aiBusy)return;
     if(aiSession)return submitBrain(prompt);
-    const token=version, user=account, result=engine.reply(prompt,document.documentElement.dataset.chatWorld||'Chill');
+    const token=version, user=account, result=engine.reply(prompt,document.documentElement.dataset.chatWorld||'Chill',currentMode());
     input.value='';input.style.height='';busy=true;typing.hidden=false;render(prompt);
     await new Promise(r=>setTimeout(r,Math.min(650,260+result.text.length*2)));
     if(token!==version)return;

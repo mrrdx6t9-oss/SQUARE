@@ -88,3 +88,18 @@ operation. Public web Chat still uses built-in replies and manual handoffs.
 Ears can dictate the message, but sending remains explicit. Full mode/mood
 synchronization (including Eyes), TTS of general replies, private Vault
 integration and native PDF Teacher are later steps.
+
+## Part 1 Step 3 — one conversation mode
+
+The Echo header and the selector inside Chat/Tools share the original four
+Brain modes (Friendly, Teacher, PA, Opponent). Changing a mode updates the
+scene accessories, a matching preview expression and suggested chat prompts.
+It applies to the next message without restarting an active AI conversation.
+Already-sent AI messages retain the mode used at submission. The scene's
+five-mood layer remains independent. Native Workspace questions use the same
+selection. Offline chat offers limited role-specific built-in replies and
+honest manual handoffs; it is not a conversational AI.
+
+The shared preference lives in the current Echo page only; it does not
+synchronize with an independently launched terminal or persist to Vault.
+No cloud schema or AI consent/storage policy changed.

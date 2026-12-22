@@ -18,7 +18,9 @@ class Fake:
   if messages[-1]["text"] == "slow": time.sleep(3)
   if messages[-1]["text"] == "fail": raise RuntimeError("PRIVATE_PROVIDER_DETAIL")
   if messages[-1]["text"] == "large": return "X" * 15000
-  return "|".join(m["text"] for m in messages if m["role"]=="user")
+  history="|".join(m["text"] for m in messages if m["role"]=="user")
+  if messages[-1]["text"].startswith("mode probe"): return instruction+" | "+history
+  return history
 def create_provider(): return Fake()
 `);
   return root;
@@ -80,4 +82,15 @@ test('malformed or mismatched child replies end the session without exposing raw
   const result=await session.ask(id,request('hello'));
   assert.equal(result.reset,true);assert.equal(result.ok,false);
   assert.doesNotMatch(result.text,/PRIVATE_RAW_OUTPUT/);
+});
+
+test('real Brain switches role instructions within the same session and retains the separate mood',async t=>{
+  const root=fixture(t),session=createBrainSession({timeoutMs:5000});
+  t.after(()=>session.reset());const id=session.open(root).id;
+  await session.ask(id,request('mode-context marker'));
+  for(const [mode,pattern] of Object.entries({friendly:/warm, casual, friend-like/,teacher:/patient teacher/,pa:/efficient personal assistant/,opponent:/friendly rival/})){
+    const result=await session.ask(id,{...request('mode probe '+mode),mode});
+    assert.equal(result.ok,true);assert.match(result.text,pattern);assert.match(result.text,/Caring: gentle and supportive/);assert.match(result.text,/mode-context marker/);
+  }
+  assert.equal((await session.ask(id,{...request('bad'),mode:'caring'})).ok,false);
 });

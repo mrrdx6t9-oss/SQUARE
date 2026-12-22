@@ -48,8 +48,8 @@ def bounded_history(history, reserve=0):
 
 
 def process(brain, request):
-    brain.set_mode(request["mode"])
-    brain.set_mood(request["mood"])
+    if not brain.set_mode(request["mode"]) or not brain.set_mood(request["mood"]):
+        return {"id": request["id"], "ok": False, "text": "The selected mode or mood is not supported by the local Brain."}
     brain.import_history(bounded_history(brain.export_history(), len(request["text"])))
     result = brain.get_reply_result(request["text"].strip())
     if not isinstance(result, dict) or not isinstance(result.get("ok"), bool) or not isinstance(result.get("text"), str):

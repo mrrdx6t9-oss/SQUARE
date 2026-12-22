@@ -18,3 +18,14 @@ test('complex requests route to ChatGPT rather than made-up answers',()=>{
 test('distress language gets a local supportive response',()=>{
  const response=chat.reply('I want to hurt myself');assert.equal(response.route,'local');assert.match(response.text,/support from a real person/);
 });
+test('all four modes have distinct local greetings without changing handoff or distress safety',()=>{
+ const modes=['friendly','teacher','pa','opponent'];
+ assert.equal(new Set(modes.map(m=>chat.reply('hello','Chill',m).text)).size,4);
+ for(const mode of modes){
+   assert.notEqual(chat.reply('hello','Chill',mode).text,chat.reply('hello','Sleepy',mode).text);
+   assert.equal(chat.reply('Explain orbital mechanics','Chill',mode).route,'chatgpt');
+   assert.equal(chat.reply('weather today','Chill',mode).route,'google');
+   assert.match(chat.reply('I want to hurt myself','Hyper',mode).text,/support from a real person/);
+ }
+ assert.equal(chat.reply('hello','Chill','invalid').text,chat.reply('hello').text);
+});

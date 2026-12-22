@@ -107,7 +107,7 @@ body.clear{background:transparent}
 </section>
 <button id="home" hidden>← Home</button>
 
-<header><strong>SQUARE</strong><select id="mode" aria-label="Mode"><option>Friendly</option><option>Teacher</option><option>PA</option><option>Opponent</option></select><button id="pinEcho" aria-pressed="false">Pin</button><select id="dockEcho" aria-label="Dock Echo"><option value="">Dock</option><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="center">Center</option></select><button id="compact" aria-pressed="false">Float</button><button id="hideEcho" aria-label="Close Echo">×</button><button id="chatToggle" type="button" aria-label="Chat with Echo" aria-haspopup="dialog" title="Chat with Echo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5H4l1.7-4.3A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1"/></svg><span>Chat</span></button><button id="pause" aria-label="Pause"></button></header>
+<header><strong>SQUARE</strong><select id="mode" aria-label="Mode"><option value="friendly">Friendly</option><option value="teacher">Teacher</option><option value="pa">PA</option><option value="opponent">Opponent</option></select><button id="pinEcho" aria-pressed="false">Pin</button><select id="dockEcho" aria-label="Dock Echo"><option value="">Dock</option><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="center">Center</option></select><button id="compact" aria-pressed="false">Float</button><button id="hideEcho" aria-label="Close Echo">×</button><button id="chatToggle" type="button" aria-label="Chat with Echo" aria-haspopup="dialog" title="Chat with Echo"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5H4l1.7-4.3A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1"/></svg><span>Chat</span></button><button id="pause" aria-label="Pause"></button></header>
 <button id="hit" aria-label="Next expression" title="Tap Echo to change expression"></button>
 <aside id="tones"><label><span id="chips"></span><select aria-label="Submood" id="sub"></select></label><button id="guest"></button></aside><footer><div class="bar" id="worlds" role="group" aria-label="Mood"></div><button id="faces" aria-haspopup="dialog"><canvas width="100" height="68"></canvas><span></span>⌃</button></footer>
 <dialog id="chooser"><div>Screen expressions<button id="close" aria-label="Close">×</button></div><div id="choices"></div></dialog>
@@ -118,6 +118,11 @@ body.clear{background:transparent}
     <button id="workspaceToggle" class="chatQuiet" type="button" aria-expanded="false" aria-controls="workspacePanel">Tools</button>
     <button id="chatClear" class="chatQuiet" type="button" title="Clear conversation">Clear</button>
     <button id="chatClose" class="chatIcon" type="button" aria-label="Close chat">×</button>
+  </div>
+  <div class="chatModeBar">
+    <label for="conversationMode">Mode</label>
+    <select id="conversationMode" aria-describedby="conversationModeHint"><option value="friendly">Friendly</option><option value="teacher">Teacher</option><option value="pa">PA</option><option value="opponent">Opponent</option></select>
+    <span id="conversationModeHint">Warm, casual conversation</span>
   </div>
   <section id="chatConversation">
   <div id="brainControls" class="brainControls" hidden>
@@ -169,6 +174,7 @@ body.clear{background:transparent}
     <p id="workspaceWebNote">Brain and private account tools require the original desktop SQUARE project. You can still use Chat for Google and ChatGPT handoffs.</p>
   </section>
 </dialog></main>
+<script src="mode-state.js"></script>
 <script>
 const girl=new URLSearchParams(location.search).get('echo')==='girl';
 const signature=[7,27,11,24,42];
@@ -1024,7 +1030,18 @@ names.forEach((name,i)=>{let b=document.createElement('button');b.title=icons[i]
 $('#faces').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};hitEcho.onclick=e=>{
   if(!suppressTap||e.detail===0)choose((f+1)%names.length);
   suppressTap=false;
-};modes.onchange=()=>{choose([7,12,16,18][modes.selectedIndex])};pause.onclick=()=>{paused=!paused;if(opening&&!paused)applyTheme();motion()};window.onresize=resize;window.onpointermove=e=>{tx=e.clientX/W*2-1;ty=e.clientY/H*2-1};window.onkeydown=e=>{if(opening||closed||dialog.open||$('#echoChat').open||e.target===dockEcho||e.target===picker||e.target===modes)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(loop(f+(e.key==='ArrowRight'?1:-1),names.length))}};
+};
+const modeState=window.EchoModes.createState(modes.value);
+window.EchoModeState=modeState;
+modeState.bind(modes);
+modeState.bind($('#conversationMode'));
+let lastSelectedMode=modeState.get();
+modeState.subscribe((id,definition)=>{
+  document.documentElement.dataset.chatMode=id;
+  $('#conversationModeHint').textContent=definition.hint;
+  if(id!==lastSelectedMode){lastSelectedMode=id;choose(definition.expression);}
+});
+pause.onclick=()=>{paused=!paused;if(opening&&!paused)applyTheme();motion()};window.onresize=resize;window.onpointermove=e=>{tx=e.clientX/W*2-1;ty=e.clientY/H*2-1};window.onkeydown=e=>{if(opening||closed||dialog.open||$('#echoChat').open||e.target===dockEcho||e.target===picker||e.target===modes)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(loop(f+(e.key==='ArrowRight'?1:-1),names.length))}};
 resize();
 scene(location.hash==='#hyper'?4:0);
 setIdle(standalone);
