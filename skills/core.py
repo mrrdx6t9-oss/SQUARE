@@ -27,7 +27,8 @@ class Skill:
     name: str
     description: str
     usage: str
-    handler: Callable[[str], str]
+    handler: Callable[..., str]
+    requires_vault: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,8 @@ class SkillResult:
 class SkillRegistry:
     """Stores the small set of developer-approved plug-ins."""
 
-    def __init__(self):
+    def __init__(self, private_context=None):
+        self._private_context = private_context
         self._skills: dict[str, Skill] = {}
         self._failed_modules: list[str] = []
 
@@ -93,7 +95,12 @@ class SkillRegistry:
         if not isinstance(arguments, str) or len(arguments) > MAX_ARGUMENTS:
             return SkillResult("invalid_input", "Invalid or excessively long skill arguments.")
         try:
-            result = skill.handler(arguments.strip())
+            if skill.requires_vault:
+                if self._private_context is None:
+                    raise SkillUnavailableError("This skill requires SQUARE's unlocked Vault. Start python brain/chat.py.")
+                result = skill.handler(arguments.strip(), self._private_context)
+            else:
+                result = skill.handler(arguments.strip())
             if not isinstance(result, str) or not result.strip():
                 raise TypeError("Skill handlers must return nonempty text.")
             return SkillResult("ok", result)

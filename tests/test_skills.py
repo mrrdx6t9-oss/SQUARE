@@ -18,7 +18,7 @@ class RegistryTests(unittest.TestCase):
         self.registry = build_registry()
 
     def test_clock_and_list(self):
-        self.assertEqual([s.name for s in self.registry.available()], ["news", "time", "weather"])
+        self.assertEqual([s.name for s in self.registry.available()], ["calendar", "gmail", "news", "time", "weather"])
         result = self.registry.execute("TIME", "utc")
         self.assertTrue(result.ok)
         self.assertIn("(UTC)", result.message)

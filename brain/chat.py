@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.append(str(ROOT / "eyes"))
 sys.path.append(str(ROOT / "vault"))
 
-from skills import build_registry, handle_skill_command
+from skills import SkillUnavailableError, build_registry, handle_skill_command
+from skills.google_session import GoogleSkillSession
 
 try:
     import google_login as gl
@@ -49,7 +50,6 @@ HELP = (
     "Type quit to exit."
 )
 
-skill_registry = build_registry()
 engine = None
 session = {"user": None, "profile": None}
 unsynced = 0  # replies saved locally since the last upload to Drive
@@ -143,11 +143,13 @@ def load_profile(email):
 
 
 def start_session(user, profile):
+    google_skills.clear()
     session["user"], session["profile"] = user, profile
     set_user_name(profile.get("name") if profile else None)
 
 
 def end_session():
+    google_skills.clear()
     session["user"], session["profile"] = None, None
     set_user_name(None)
 
@@ -696,6 +698,8 @@ def do_forget_everything():
     clear_conversation()
     gl.logout()
     end_session()
+    if lk is not None:
+        lk.clear_screen()
     token = None
     for n in notes:
         print("Memory note: " + n)
@@ -706,6 +710,7 @@ def do_forget_everything():
 
 # ---------- lock ----------
 def do_lock(reason=""):
+    google_skills.clear()
     eyes_off()   # camera off
     clear_pdf()  # deletes the uploaded PDF copy from Google's side
     if mem_ready():
@@ -847,6 +852,7 @@ def do_whoami():
 
 
 def do_logout():
+    google_skills.clear()
     if not have_login():
         return
     eyes_off()
@@ -858,6 +864,8 @@ def do_logout():
     clear_conversation()   # the next person in this session starts with a clean chat
     removed = gl.logout()
     end_session()
+    if lk is not None:
+        lk.clear_screen()  # remove private skill output from the visible terminal
     print("Logged out. The saved login was removed from this PC and the chat was cleared.\n"
           if removed else "You weren't logged in.\n")
 
@@ -901,6 +909,25 @@ def startup():
         pk = None
     return f"Welcome back, {pname()}!\n"
 
+
+def require_google_skill_user():
+    """Private skills run only after the real terminal Vault is unlocked."""
+    if gl is None or up is None or lk is None:
+        raise SkillUnavailableError("Vault is unavailable. Restore the Part 3 setup first.")
+    user, profile = session["user"], session["profile"]
+    if not user or not profile:
+        raise SkillUnavailableError("Use /login and finish /setup before accessing private Google skills.")
+    if not up.is_protected(profile):
+        raise SkillUnavailableError("Turn on passkey protection with /setup before accessing private Google skills.")
+    email = (user.get("email") or "").strip().lower()
+    checked, note = gl.check()
+    if not email or not checked or note or (checked.get("email") or "").strip().lower() != email:
+        raise SkillUnavailableError("Google login could not be verified. Check your connection or /logout and /login again.")
+    return email
+
+
+google_skills = GoogleSkillSession(require_google_skill_user)
+skill_registry = build_registry(google_skills)
 
 greeting = startup()
 print("Assistant is ready.")
@@ -1020,6 +1047,7 @@ try:
 except (KeyboardInterrupt, EOFError):
     print("\nBye!")
 finally:
+    google_skills.clear()
     if engine is not None:
         engine.stop()  # always release the camera
     if mem_ready():
