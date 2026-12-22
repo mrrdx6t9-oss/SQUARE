@@ -181,3 +181,15 @@ In full Windows Echo Tools choose **Passkey & auto-lock**. Close other private t
 The interactive Windows chat prompt checks inactivity while waiting for keys. Typing resets the timer. Expiry discards the unfinished line. This simple prompt supports backspace but does not provide shell history or cursor navigation. Other platforms and redirected input check elapsed time on submission. The timer does not run inside nested prompts or while commands execute. Screen clearing cannot guarantee removal of external terminal logs.
 
 Windows manual QA with an isolated test profile should verify a one-minute idle lock without Enter, typing resets, cancellation, restart with the saved timeout, and passkey change with and without linked memory. Check that the Tools panel receives no profile data.
+
+### Part 3.4 — Encrypted Vault memory
+
+Close other private terminals. In Windows Echo Tools choose **Encrypted memory**, confirm and complete the existing terminal unlock. This shows status without enabling memory. A previously enabled profile loads saved history after unlock. Echo web history remains separate.
+
+- /memory on requests consent for first setup and confirms the passkey. Keep the original recovery key private. Saved text can be included in Gemini chat requests.
+- /memory status checks local size and Drive availability. /memory view shows the active history in the terminal.
+- /memory off saves and clears the active chat while retaining stored copies. Check the terminal for storage or sync errors. /memory forget is permanent and requires confirmation.
+
+The original SQM1 format retains up to 60 chat messages. Tagged PDF turns are excluded. Local autosave runs after replies. Drive sync is attempted every five replies and on lock or exit while enabled. The Drive credential must match the account. Offline use can continue locally. Upload checks the last observed encrypted Drive copy and pauses on unreadable or conflicting data. This is a preflight check, not an atomic multi-device merge. Avoid concurrent sessions and preserve both copies before resolving conflicts.
+
+Manual QA requires an isolated Google test account with Drive app data access. Verify opt-in, restart, lock and unlock, offline use, restoration, and switching off with disposable messages. Never paste credentials, passkeys or recovery material into the chat.

@@ -93,3 +93,12 @@ class VaultLoginTests(unittest.TestCase):
                     patch("builtins.input", return_value="quit"), contextlib.redirect_stdout(io.StringIO()):
                 runpy.run_path(str(ROOT / "brain/chat.py"), run_name="__main__")
             self.assertEqual(login.login.call_count, int(args == ["--vault-login"]))
+
+    def test_drive_token_requires_verified_matching_account(self):
+        self.g["CLIENT_FILE"].touch()
+        self.assertTrue(self.g["login"]()[0])
+        token = self.g["get_access_token"]
+        self.assertEqual(token("Demo@example.test"), "fake")
+        self.assertIsNone(token("other@example.test"))
+        self.info.side_effect = OSError()
+        self.assertIsNone(token("demo@example.test"))

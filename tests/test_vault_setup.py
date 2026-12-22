@@ -147,3 +147,13 @@ class SetupTests(unittest.TestCase):
                 self.assertFalse(ask(USER["email"], self.up.load(USER["email"])[0], block=False))
             self.assertEqual(hidden.call_count, 3)
             self.assertEqual(self.up.load(USER["email"])[0]["locked_until"], 130)
+
+    def test_memory_entry_requires_protection_and_never_enables(self):
+        self.launch(args=["--vault-memory"])
+        self.memory.has_setup.assert_not_called()
+        self.protected()
+        self.memory.has_setup.return_value = False
+        self.launch(args=["--vault-memory"])
+        self.assertIn("Memory: not set up", self.out.getvalue())
+        self.memory.create.assert_not_called()
+        self.memory.forget.assert_not_called()

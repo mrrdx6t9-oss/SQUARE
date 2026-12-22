@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import math
 import os
 import time
 
@@ -10,6 +11,7 @@ import user_profile as up
 MEMORY_DIR = up.DATA_DIR / "memory"
 MAX_MESSAGES = 60
 
+_remote_version = None
 _key = None  # the data key. It only ever lives in RAM, and only while you're unlocked.
 
 
@@ -19,10 +21,10 @@ def _local_path(email):
     return MEMORY_DIR / f"{h}.bin"
 
 
-def _token():
+def _token(email):
     try:
         import google_login
-        return google_login.get_access_token()
+        return google_login.get_access_token(email)
     except Exception:
         return None
 
@@ -69,7 +71,8 @@ def is_ready():
 
 
 def lock():
-    global _key
+    global _key, _remote_version
+    _remote_version = None
     _key = None
 
 
@@ -85,18 +88,21 @@ def is_enabled(profile):
 def create(email, profile, passkey):
     """First-time setup: makes a new data key and locks it with the passkey."""
     global _key
+    lock()
     data_key = cb.new_data_key()
-    profile["memory"] = {
+    setup = {
         "enabled": True,
         "wrapped": cb.wrap_key(data_key, passkey),
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    up.save(email, profile)  # may raise OSError
+    up.save(email, dict(profile, memory=setup))
+    profile["memory"] = setup
     _key = data_key
 
 
 def open_key(profile, passkey):
     global _key
+    lock()
     if not has_setup(profile):
         return False
     k = cb.unwrap_key(profile["memory"]["wrapped"], passkey)
@@ -193,8 +199,19 @@ def _write_local(email, payload):
 def save_local(email, messages):
     if _key is None:
         return False
+    if _read_local(email)[1]:
+        raise OSError("Unreadable local memory preserved. Restore a valid copy before saving.")
     _write_local(email, {"saved": time.time(), "messages": trim(messages)})
     return True
+
+
+def _decode(blob):
+    payload = cb.decrypt_json(_key, blob)
+    if (not isinstance(payload, dict) or not isinstance(payload.get("messages"), list)
+            or not isinstance(payload.get("saved"), (int, float))
+            or not math.isfinite(payload["saved"])):
+        raise ValueError("Invalid memory format")
+    return payload
 
 
 def _read_local(email):
@@ -202,29 +219,36 @@ def _read_local(email):
     if not p.exists():
         return None, False
     try:
-        return cb.decrypt_json(_key, p.read_bytes()), False
+        return _decode(p.read_bytes()), False
     except Exception:
         return None, True
 
 
 def load(email):
     """Returns (messages, notes). Uses the newest of the local and Drive copies."""
+    global _remote_version
+    _remote_version = None
+    if not is_ready():
+        return [], ["Unlock memory first."]
     notes = []
     local, bad = _read_local(email)
     if bad:
         notes.append("Your local memory file couldn't be read.")
     remote = None
-    token = _token()
+    token = _token(email)
     if token:
         try:
             blob = ds.download(token)
             if blob is not None:
                 try:
-                    remote = cb.decrypt_json(_key, blob)
+                    remote = _decode(blob)
+                    _remote_version = (email, blob)
                 except Exception:
                     notes.append("The Drive copy couldn't be read (damaged, or made with a different key).")
         except ds.DriveError as e:
             notes.append(note_for(e))
+    else:
+        notes.append("Could not verify the Google account. Using local memory only.")
     best = local
     if remote and (not local or float(remote.get("saved", 0)) > float(local.get("saved", 0))):
         best = remote
@@ -237,23 +261,39 @@ def load(email):
 
 def upload(email):
     """Sends the encrypted local copy to Drive. Returns (ok, note)."""
+    global _remote_version
     p = _local_path(email)
-    if not p.exists():
-        return True, ""
-    token = _token()
+    if not is_ready() or not p.exists():
+        return False, "No unlocked local copy to sync."
+    token = _token(email)
     if not token:
         return False, "Not logged in to Google, so nothing was synced."
     try:
-        ds.upload(token, p.read_bytes())
+        blob = p.read_bytes()
+        local = _decode(blob)
+        remote = ds.download(token)
+        if remote is not None:
+            saved = _decode(remote)
+            if saved == local:
+                _remote_version = (email, remote)
+                return True, ""
+            if _remote_version != (email, remote) or saved["saved"] >= local["saved"]:
+                return False, "Drive has a newer or conflicting copy. Upload paused."
+        elif _remote_version is not None:
+            return False, "Drive copy disappeared. Upload paused." 
+        ds.upload(token, blob)
+        _remote_version = (email, blob)
         return True, ""
     except ds.DriveError as e:
         return False, note_for(e)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return False, "Could not read both memory copies. Upload paused."
 
 
 def delete_everywhere(email, token=None):
     """Deletes the memory on this PC and in Drive. Returns a list of notes."""
     notes = []
-    token = token or _token()
+    token = token or _token(email)
     if token:
         try:
             ds.delete(token)
@@ -282,8 +322,8 @@ def local_size(email):
     return p.stat().st_size if p.exists() else None
 
 
-def drive_status():
-    token = _token()
+def drive_status(email):
+    token = _token(email)
     if not token:
         return "can't check (not logged in to Google)"
     try:

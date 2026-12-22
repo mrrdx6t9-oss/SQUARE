@@ -85,6 +85,8 @@ test('Vault login dispatch is a fixed Windows terminal switch with no renderer o
   assert.deepEqual(calls[2][1],[...calls[1][1],'-VaultSetup']);
   assert.equal((await workspace.openPrivate('security')).ok,true);
   assert.deepEqual(calls[3][1],[...calls[1][1],'-VaultSecurity']);
+  assert.equal((await workspace.openPrivate('memory')).ok,true);
+  assert.deepEqual(calls[4][1],[...calls[1][1],'-VaultMemory']);
   const [exe,args,opts]=calls[0];
   assert.equal(exe,'powershell.exe');assert.equal(opts.shell,false);assert.equal(opts.stdio,'ignore');
   assert.deepEqual(args,[...calls[1][1],'-VaultLogin']);
