@@ -1,6 +1,7 @@
 """Exercise the actual terminal loop with all external services replaced by stubs."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -38,9 +39,19 @@ class TerminalIntegrationTests(unittest.TestCase):
             "lock": ModuleType("lock"),
         }
         output = io.StringIO()
-        commands = ["/skills", "/skill time utc", "/skill missing", "hello", "quit"]
+        commands = [
+            "/skills", "/skill time utc", "/skill weather Kolkata,IN",
+            "/skill news technology", "/skill missing", "hello", "quit",
+        ]
+        location = [{"name": "Kolkata", "country": "IN", "lat": 22.57, "lon": 88.36}]
+        weather = {"main": {"temp": 22.5}, "weather": [{"description": "clear sky"}]}
+        news = {"articles": [{"title": "Sample tech headline", "url": "https://example.org/news",
+                             "source": {"name": "Example"}, "publishedAt": "2025-01-02T12:00:00Z"}]}
         with patch.dict(sys.modules, fake_modules), \
              patch.object(sys, "path", [str(ROOT / "brain"), *sys.path]), \
+             patch.dict(os.environ, {"OPENWEATHER_API_KEY": "fake-key", "GNEWS_API_KEY": "fake-key"}), \
+             patch("skills.weather.get_json", side_effect=[location, weather]), \
+             patch("skills.news.get_json", return_value=news), \
              patch("builtins.input", side_effect=commands), \
              contextlib.redirect_stdout(output):
             runpy.run_path(str(ROOT / "brain" / "chat.py"), run_name="__main__")
@@ -48,6 +59,9 @@ class TerminalIntegrationTests(unittest.TestCase):
         self.assertIn("Available skills:", transcript)
         self.assertIn("Computer time:", transcript)
         self.assertIn("(UTC)", transcript)
+        self.assertIn("Current weather — Kolkata, IN", transcript)
+        self.assertIn("22.5 °C", transcript)
+        self.assertIn("Sample tech headline", transcript)
         self.assertIn("Unknown skill.", transcript)
         self.assertIn("AI: stub reply", transcript)
         self.assertEqual(sent, ["hello"])
@@ -55,3 +69,4 @@ class TerminalIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -18,6 +18,10 @@ class SkillInputError(ValueError):
     """A handler rejected its arguments; the registry displays its usage."""
 
 
+class SkillUnavailableError(RuntimeError):
+    """An expected failure with a safe, developer-written message only."""
+
+
 @dataclass(frozen=True)
 class Skill:
     name: str
@@ -95,9 +99,13 @@ class SkillRegistry:
             return SkillResult("ok", result)
         except SkillInputError:
             return SkillResult("invalid_input", "Usage: /skill " + skill.usage)
+        except SkillUnavailableError as exc:
+            # Only fixed, developer-written messages may use this exception.
+            return SkillResult("failed", str(exc))
         except (Exception, SystemExit) as exc:
             # Never print raw exception details: future API failures could
             # contain personal data, credentials, or complete response bodies.
             _LOG.warning("Skill %s failed (%s)", skill.name, type(exc).__name__)
             return SkillResult("failed", "That skill couldn't finish. Please try again later.")
         # KeyboardInterrupt deliberately remains interruptible.
+
