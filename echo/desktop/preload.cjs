@@ -62,3 +62,23 @@ contextBridge.exposeInMainWorld('squarePDF', {
   end: id => ipcRenderer.invoke('pdf-end', id),
   onReset: cb => subscribe('pdf-reset',cb)
 });
+
+// The browser build and companion never receive this action or live results.
+window.addEventListener('DOMContentLoaded',()=>{
+  if(window.top!==window.self||location.href.split('?')[0]!=='square://app/echo.html'||
+     new URLSearchParams(location.search).has('companion'))return;
+  const check=document.getElementById('faceCheck');
+  if(!check)return;
+  const button=document.createElement('button');
+  button.type='button';button.className='chatQuiet';button.textContent='Live expression';
+  check.after(button);
+  button.onclick=async()=>{
+    button.disabled=true;
+    const status=document.getElementById('faceCheckStatus');
+    try{
+      const result=await ipcRenderer.invoke('eyes-live');
+      status.textContent=result.ok?'':result.text;
+    }catch{status.textContent='Live expression unavailable.';}
+    finally{button.disabled=false;}
+  };
+});

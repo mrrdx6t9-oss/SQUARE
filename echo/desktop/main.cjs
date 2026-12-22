@@ -10,6 +10,8 @@ const {createEars,failure:earsFailure} = require('./ears.cjs');
 const {createBrainSession} = require('./brain-session.cjs');
 const {readPdf}=require('./pdf-file.cjs');
 const legacy=createWorkspace();
+const live=require('./live-expression.cjs').createLive();
+const LIVE_URL='square://app/live-expression.html';
 protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
 const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
@@ -45,7 +47,7 @@ function powershell(script,args=[]){
 }
 function stopListener(){const old=listener;listener=null;if(old&&!old.killed)old.kill();}
 function arm(){
-  if(quitting||!settings.enabled||active||listener||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return;
+  if(quitting||!settings.enabled||active||listener||live.busy()||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return;
   if(!win()){sendStatus('Wake word requires Windows. Use Test Echo on this device.');return;}
   sendStatus('Starting local speech recognizer…');
   const child=listener=powershell('reco.ps1');let buffer='', reported=false;
@@ -72,7 +74,7 @@ function cancelEars(){const pending=earsPending;earsIntent++;return ears.cancel(
 async function startEars(event){
   if(!legacyPage(event)||!win())return earsFailure('unavailable');
   if(ears.state().blocked)return earsFailure('blocked');
-  if(quitting||active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy)return earsFailure('busy');
+  if(quitting||active||live.busy()||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy)return earsFailure('busy');
   earsPending=true;const intent=++earsIntent;
   try{
     const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Start listening'],defaultId:0,cancelId:0,message:'Use your microphone for one short phrase?',detail:'Ears uses the Windows local speech recognizer. Audio is not recorded to a file or sent to a server. Review the text before sending it to Chat or running a tool. Listening ends when the phrase is recognized, after a timeout, or when cancelled.'});
@@ -105,7 +107,7 @@ function loadOverlay(){
   overlay.loadURL('square://app/echo.html?companion=1&echo='+settings.companion).catch(()=>{if(active)finish();});
 }
 function wake(source){
-  if(quitting||active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return false;
+  if(quitting||active||live.busy()||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||ears.state().blocked)return false;
   if(source==='voice'&&!settings.enabled)return false;
   stopListener();
   if(!overlay||overlay.isDestroyed())loadOverlay();
@@ -145,29 +147,58 @@ function finish(){
   sendStatus(settings.enabled?'Resuming listening…':'Off');arm();
 }
 function cancelRequestedEyes(){if(active?.source==='eyes')finish();}
-// A separate, bounded native diagnostic: no expression scores, files or camera bytes cross IPC.
+// Shared exclusive camera slot. Only the new dedicated modal receives transient labels.
 function cancelFaceCheck(){
   faceCheckIntent++;
   if(faceCheck&&!faceCheck.isDestroyed())faceCheck.destroy();
 }
-async function startFaceCheck(event,args){
+async function startFaceCheck(event,args,expression=false){
+  const root=legacy.getRoot();
+  if(expression&&(!root||!legacyPage(event)||event.senderFrame!==main.webContents.mainFrame))
+    return {ok:false,text:'Use full desktop Echo and connect your trusted SQUARE folder in Tools.'};
   if(args.length||!legacyPage(event)||quitting)return {ok:false,text:'Face check is available only in full desktop Echo.'};
-  if(active||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||brainConsentPending||pdfConsentPending)return {ok:false,text:'Echo is busy. Finish the current activity first.'};
+  if(active||live.busy()||faceCheck||faceCheckPending||earsPending||wakePause||ears.state().busy||brainConsentPending||pdfConsentPending)return {ok:false,text:'Echo is busy. Finish the current activity first.'};
   faceCheckPending=true;const intent=++faceCheckIntent;
   try{
-    const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Open camera check'],defaultId:0,cancelId:0,message:'Run a local webcam face check?',detail:'One camera-only preview for up to 30 seconds, including startup. Face boxes are estimated on this device. No recognition of identity, expression or mood, no microphone, no images or results saved or sent. Only include people who agree to be on camera. Closing the window stops the check. This does not enable wake-word camera sampling.'});
+    const decision=await dialog.showMessageBox(main,expression?{
+      type:'question',buttons:['Cancel','Start live expression'],defaultId:0,cancelId:0,
+      message:'Use the camera for a local expression estimate?',
+      detail:'Only include yourself. The connected SQUARE Python project will run its local ONNX model for up to 30 seconds including startup. No microphone, recording, upload, identity recognition or mood changes. The estimate may be wrong. Stop or close the window at any time.'
+    }:{type:'question',buttons:['Cancel','Open camera check'],defaultId:0,cancelId:0,message:'Run a local webcam face check?',detail:'One camera-only preview for up to 30 seconds, including startup. Face boxes are estimated on this device. No recognition of identity, expression or mood, no microphone, no images or results saved or sent. Only include people who agree to be on camera. Closing the window stops the check. This does not enable wake-word camera sampling.'});
     if(decision.response!==1||intent!==faceCheckIntent||quitting||!legacyPage(event)||active||ears.state().busy)return {ok:false,text:'Camera check cancelled.'};
-    stopListener();
-    const w=faceCheck=new BrowserWindow({parent:main,modal:true,width:660,height:610,minWidth:420,minHeight:470,show:false,backgroundColor:'#071426',title:'SQUARE · Eyes',webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+    if(expression){
+      if(!await pauseWakeForEars()||intent!==faceCheckIntent||quitting||!legacyPage(event)||root!==legacy.getRoot())
+        return {ok:false,text:'Live expression cancelled.'};
+    }else stopListener();
+    const w=faceCheck=new BrowserWindow({parent:main,modal:true,width:expression?540:660,height:expression?370:610,minWidth:420,minHeight:expression?350:470,show:false,backgroundColor:'#071426',title:'SQUARE · Eyes',webPreferences:{...(expression?{preload:path.join(__dirname,'live-preload.cjs')}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     const timer=setTimeout(()=>{if(faceCheck===w&&!w.isDestroyed())w.destroy();},FACE_CHECK_MS);
-    w.on('closed',()=>{clearTimeout(timer);if(faceCheck===w){faceCheck=null;if(!quitting)arm();}});
+    w.on('closed',()=>{clearTimeout(timer);if(expression)live.stop();if(faceCheck===w){faceCheck=null;if(!quitting)arm();}});
     w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
-    w.webContents.on('will-navigate',e=>e.preventDefault());
+    w.webContents.on('will-navigate',e=>{e.preventDefault();if(expression&&!w.isDestroyed())w.destroy();});
+    if(expression){
+      const valid=()=>!quitting&&faceCheck===w&&!w.isDestroyed()&&w.isVisible()&&w.isFocused()&&
+        w.webContents.getURL()===LIVE_URL&&root===legacy.getRoot()&&intent===faceCheckIntent;
+      const close=()=>{if(!w.isDestroyed())w.destroy();};
+      w.on('minimize',close);
+      w.on('unresponsive',close);
+      w.webContents.once('did-finish-load',()=>{
+        w.webContents.on('did-start-navigation',close);
+        w.webContents.on('did-navigate-in-page',close);
+      });
+      w.once('show',()=>{
+        const begin=()=>{
+          if(!valid())return close();
+          const display=value=>{if(valid())w.webContents.send('live-label',value);};
+          if(!live.start(root,valid,display,()=>{if(!quitting)arm();}))display('unavailable');
+        };
+        if(w.isFocused())begin();else w.once('focus',begin);
+      });
+    }
     w.webContents.on('render-process-gone',()=>{if(!w.isDestroyed())w.destroy();});
     w.on('hide',()=>{if(!w.isDestroyed())w.destroy();});
     w.on('blur',()=>{if(!w.isDestroyed())w.destroy();});
     w.once('ready-to-show',()=>{if(faceCheck===w&&!w.isDestroyed())w.show();});
-    w.loadURL(FACE_CHECK_URL).catch(()=>{if(!w.isDestroyed())w.destroy();});
+    w.loadURL(expression?LIVE_URL:FACE_CHECK_URL).catch(()=>{if(!w.isDestroyed())w.destroy();});
     return {ok:true};
   }catch{cancelFaceCheck();return {ok:false,text:'Could not open the camera check.'};}
   finally{faceCheckPending=false;if(!faceCheck&&!quitting)arm();}
@@ -230,6 +261,7 @@ app.whenReady().then(()=>{
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('eyes-live',(event,...args)=>startFaceCheck(event,args,true));
   ipcMain.handle('eyes-check',(event,...args)=>startFaceCheck(event,args));
   ipcMain.handle('eyes-sample',event=>{
     if(!legacyPage(event)||quitting)return {ok:false,text:'Eyes is available only in full desktop Echo.'};

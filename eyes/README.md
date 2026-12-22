@@ -139,3 +139,28 @@ Windows and Ubuntu, in addition to deterministic fake-Net tests for
 normalization, shape, threshold, concurrency, invalid inputs, and audit
 gating. Real dataset accuracy and physical webcam testing still need the
 owner's device/data.
+
+## Part 2.4 · Native live expression
+
+Only use the Live expression control in full native Echo. The standalone
+live_mood.py developer window is still available separately. Close other
+camera apps first. The expected checkout includes eyes/live_expression.py,
+the cascade supplied by OpenCV, and the original model and labels.
+
+Each consent creates a fresh worker pipe. The worker imports the detector
+and runs ensure_ready() before writing ready. Only a still-visible, focused
+native diagnostic may authorize acquisition with one G byte. The worker
+uses open_camera and detect_faces from face_detect.py. For exactly one face
+it calls emotion.crop_face and the shared classifier, preserving the original
+48×48 normalization and 0.40 unsure cutoff. To avoid selecting a bystander,
+multiple boxes suppress classification. No identity matching is performed.
+
+Output is bounded to 120 estimates at most four per second, with fixed
+labels or no-face, multiple, unsure and unavailable. Frames, crops and scores
+stay transient in Python. No label enters chat, mood settings, account data
+or the provider. The host rejects malformed output and stops on preflight
+timeout (10 s), output stalls (4 s), or window deadline (30 s including startup).
+Pipe closure signals cancellation. The camera is released in finally, with
+watchdog termination for a blocked driver. A new session needs fresh consent.
+The existing Eyes CI workflow runs test_eyes_live.py with real OpenCV and
+the original ONNX model on synthetic inputs without opening a camera.

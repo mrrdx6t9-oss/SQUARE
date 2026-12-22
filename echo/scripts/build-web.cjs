@@ -12,3 +12,10 @@ const sdk=fs.existsSync(installed)?installed:prepared;
 if(!fs.existsSync(sdk))throw Error('Install the locked dependencies first: npm ci --omit=dev');
 fs.mkdirSync(path.join(out,'vendor'),{recursive:true});fs.copyFileSync(sdk,path.join(out,'vendor/supabase.js'));
 console.log('Web preview ready in dist/. Native-only files excluded.');
+// Fail the build if the native live diagnostic leaks into the static output.
+for (const entry of fs.readdirSync(out,{recursive:true})) {
+  if (/live-expression|live-preload|\.onnx$|\.py$/i.test(entry) ||
+      (/\.(html|js)$/.test(entry) && /eyes-live|live-label/.test(fs.readFileSync(path.join(out,entry),'utf8')))) {
+    throw new Error('Native expression diagnostics cannot ship in the web preview.');
+  }
+}
