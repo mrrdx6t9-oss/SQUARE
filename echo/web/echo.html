@@ -1091,7 +1091,8 @@ if(!standalone){
 $('#echoChat').addEventListener('close',()=>moodControls.cancelSample());
 window.addEventListener('pagehide',()=>moodControls.dispose());
 setIdle(standalone);
-showWelcome(opening);
+// Full SQUARE opens on Home; the compact companion stays in its own mode.
+showWelcome(!standalone);
 if(desktop){
   document.body.classList.add('desktop');
   setClosed(true);
