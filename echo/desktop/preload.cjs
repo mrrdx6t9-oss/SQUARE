@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('squareWorkspace', {
   select: () => ipcRenderer.invoke('legacy-select'),
   run: request => ipcRenderer.invoke('legacy-run', request),
   cancel: () => ipcRenderer.invoke('legacy-cancel'),
+  vaultLogin: () => ipcRenderer.invoke('vault-login'),
   openPrivate: () => ipcRenderer.invoke('legacy-private')
 });
 

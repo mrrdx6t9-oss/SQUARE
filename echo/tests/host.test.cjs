@@ -33,7 +33,11 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     assert.equal((await handlers['ears-start'](overEvt)).ok,false);
     assert.equal(handlers['ears-cancel'](overEvt),false);
     const echoEvt={sender:main.webContents,senderFrame:{url:'square://app/echo.html?echo=girl'}};
+    assert.equal((await handlers["vault-login"](overEvt)).ok,false);
     main.webContents.mainFrame=echoEvt.senderFrame;
+    assert.equal((await handlers["vault-login"](echoEvt,"arbitrary")).ok,false);
+    assert.equal((await handlers["vault-login"]({...echoEvt,senderFrame:{url:echoEvt.senderFrame.url}})).ok,false);
+    assert.equal((await handlers["vault-login"](echoEvt)).ok,false);
     assert.equal(typeof handlers['legacy-status'](echoEvt).available,'boolean');
     assert.equal(handlers['eyes-sample'](echoEvt).ok,false);
     assert.match(handlers['eyes-sample'](echoEvt).text,/camera permission/);

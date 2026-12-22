@@ -987,6 +987,14 @@ print(HELP + "\n")
 if greeting:
     print(greeting)
 
+# Fixed Windows launcher entry. Always run startup's existing unlock gate first.
+if sys.argv[1:] == ["--vault-login"]:
+    if greeting:
+        do_whoami()
+    elif have_vault() and have_login():
+        do_login()
+    print("Vault commands: /whoami, /logout, /login. Use quit to close this terminal.")
+
 try:
     while True:
         parts = [get_mode()]

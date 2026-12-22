@@ -365,6 +365,25 @@ app.whenReady().then(()=>{
     return legacy.run(request);
   });
   ipcMain.handle('legacy-cancel',event=>legacyPage(event)?legacy.cancel():false);
+  let vaultPrompt=false;
+  ipcMain.handle('vault-login',async(event,...args)=>{
+    const root=legacy.getRoot();
+    const valid=()=>!quitting&&root&&root===legacy.getRoot()&&legacyPage(event)&&
+      event.senderFrame===main.webContents.mainFrame&&legacy.status().privateConsole;
+    const cancelled={ok:false,text:'Vault sign-in was not launched.'};
+    if(args.length||vaultPrompt||!valid())return cancelled;
+    vaultPrompt=true;
+    try{
+      const answer=await dialog.showMessageBox(main,{
+        type:'question',buttons:['Cancel','Continue in private terminal'],defaultId:0,cancelId:0,
+        message:'Sign in to SQUARE Vault with Google?',
+        detail:'Use the connected Windows project. Close other private terminals first. Google may request your profile, email and hidden app data folder. Login credentials stay in your Windows user folder. Existing profiles still require their configured unlock. This is separate from the Echo web account.'
+      });
+      if(answer.response!==1||!valid())return cancelled;
+      return await legacy.openPrivate(true);
+    }catch{return cancelled;}
+    finally{vaultPrompt=false;}
+  });
   ipcMain.handle('legacy-private',async event=>{
     if(!legacyPage(event))return {ok:false,text:'Workspace is unavailable in this view.'};
     const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Open trusted terminal'],defaultId:0,cancelId:0,message:'Open the original private SQUARE terminal?',detail:'Use its local Google login, Vault unlock, and private skill confirmations. The Echo panel never receives your passkey, credentials, messages, files, or private results.'});
