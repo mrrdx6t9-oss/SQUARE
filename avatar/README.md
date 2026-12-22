@@ -41,3 +41,11 @@ In Themes, Occasion selects the matching background and White Echo accessories. 
 The embedded companion loads world illustrations only when Worlds opens and skips welcome artwork. In small embedded windows, the five mood buttons remain available and tapping Echo cycles the expressions. Use a larger view to access the full expression and submood pickers.
 
 For the offline browser smoke test run `node tests/echo_browser.cjs` from the repository root with Playwright and its Chromium browser available in the development environment.
+
+## 5.3 White Echo daily routine
+
+The welcome screen uses device time. From 05:00 to 11:59 Echo wakes, stretches both arms, waves and returns to idle. From noon to 21:59 Echo waves on entry. From 22:00 through 04:59 Echo yawns, settles and breathes in sleep. The existing calendar check picks up schedule changes within a minute while playing. Returning to the tab or resuming also checks local time. No account or additional permissions are needed.
+
+Open Themes to put Echo to sleep or wake Echo. Tap a sleeping Echo to wake it. Tapping an awake Echo interrupts the gesture and cycles expressions. A manual choice lasts until the next sleep or wake boundary or re-entry through Home. Reduced motion starts paused with static poses. The five worlds and embedded Float view keep their existing behavior.
+
+Run `node tests/echo_routine.cjs` for clock and interruption tests. The Playwright smoke test accepts an optional CHROMIUM_PATH override.

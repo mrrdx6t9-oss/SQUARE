@@ -80,6 +80,7 @@ body.clear{background:transparent}
 <label>Hemisphere<select id="hem"><option>Auto</option><option>North</option><option>South</option></select></label>
 <label>Occasion<select id="event"><option>Auto</option><option>None</option><option>Seasonal</option><option>Halloween</option><option>Christmas</option><option>New Year</option><option>Diwali</option><option>Holi</option><option>Valentine’s Day</option><option>Earth Day</option><option>Birthday</option></select></label>
 <label>Weather<select id="sky"><option>Clear</option><option>Rain</option><option>Snow</option><option>Fog</option><option>Cloudy</option></select></label>
+<button id="routine" style="width:100%">Put Echo to sleep</button>
 <small id="zone"></small>
 <button id="local">Check local weather</button>
 <small>One check shares your coordinates rounded to 0.1° with <a target="_blank" rel="noopener noreferrer" href="https://open-meteo.com/">Open-Meteo</a>. No location is saved by Echo.</small>
@@ -403,6 +404,7 @@ function calendar(date,zone,hem,lat){
   return {south,season:seasonNames[(Math.floor((month+1)/3)+3+(south?2:0))%4],special:events[(month+1)+'-'+date.getDate()],hello:hour<5?'Hello, night owl':hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'};
 }
 function applyTheme(now=new Date()){
+  if(opening&&!paused)syncRoutine(now);
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const auto=calendar(now,zone,$w('hem').value,latitude);
   land=$w('season').value==='Auto'?auto.season:$w('season').value;
@@ -418,11 +420,12 @@ function applyTheme(now=new Date()){
 function panel(open){
   $w('controls').hidden=!open;
   $w('custom').setAttribute('aria-expanded',String(open));
-  if(open)$w('season').focus();else if(opening&&$w("controls").contains(document.activeElement))$w("custom").focus();
+  if(open){$w('routine').textContent=routine.end==='asleep'?'Wake Echo':'Put Echo to sleep';$w('season').focus();}else if(opening&&$w("controls").contains(document.activeElement))$w("custom").focus();
 }
 function showWelcome(active){
   opening=active;document.body.classList.toggle('opening',active);
   $w('welcome').hidden=!active;$w('home').hidden=standalone||active;
+  if(active)syncRoutine(new Date(),true);
   panel(false);applyTheme();resize();
   if(!active){if(!idle)loadWorlds();if($w("local").disabled){requestID++;$w("local").disabled=false;$w("result").textContent=""}start=t+2.8;$('#home').focus()}
 }
@@ -430,7 +433,100 @@ $w('enter').onclick=()=>showWelcome(false);
 $w('home').onclick=()=>showWelcome(true);
 $w('custom').onclick=()=>panel($w('controls').hidden);
 $w('done').onclick=()=>panel(false);
-$w('hello').onclick=()=>{expression=(expression+1)%names.length;draw()};
+// White Echo's daily routine uses animation seconds, so pause and hidden tabs
+// freeze each gesture. The local clock only chooses the next routine.
+const restPose = {rest:1,reach:0,wave:0,yawn:0,lift:0,tilt:.13};
+const neutralPose = {rest:0,reach:0,wave:0,yawn:0,lift:0,tilt:0};
+const gestures = {
+  wake: [
+    [.58,'wake',{rest:.72,lift:5,tilt:-.09}],
+    [.42,'wake',{rest:.22,lift:10,tilt:.04}],
+    [.32,'wake',{rest:.5,lift:-5,tilt:-.04}],
+    [.73,'stretch',{reach:1,lift:21,tilt:-.085}],
+    [.60,'stretch',{reach:1,lift:23,tilt:.085}],
+    [.52,'stretch',{reach:.12,lift:-4}],
+    [.33,'stretch',{}]
+  ],
+  greet: [
+    [.42,'greet',{wave:1,lift:8,tilt:-.09}],
+    [.89,'greet',{wave:1,lift:5,tilt:-.045}],
+    [.46,'greet',{}]
+  ],
+  sleep: [
+    [.65,'yawn',{rest:.35,lift:-4,tilt:.08}],
+    [.78,'yawn',{rest:.58,yawn:1,lift:10,tilt:-.08}],
+    [.58,'yawn',{rest:.7,yawn:1,lift:7,tilt:-.065}],
+    [.72,'settle',{rest:.94,lift:-5,tilt:.18}],
+    [.6,'settle',restPose]
+  ]
+};
+const routine={frames:[],start:0,from:neutralPose,end:'idle',period:null};
+function periodAt(hour){return hour>=22||hour<5?'night':hour<12?'morning':'day'}
+function poseAt(now){
+  let elapsed=max(0,now-routine.start), from=routine.from;
+  for(const [duration,state,target] of routine.frames){
+    const to={...neutralPose,...target};
+    if(elapsed<duration){
+      const weight=(1-cos(PI*elapsed/duration))/2;
+      const pose={state};
+      for(const k in neutralPose)pose[k]=from[k]+(to[k]-from[k])*weight;
+      return pose;
+    }
+    elapsed-=duration;from=to;
+  }
+  return {...(routine.end==='asleep'?restPose:neutralPose),state:routine.end};
+}
+function playRoutine(action,initial=false){
+  const sleeping=action==='sleep';
+  routine.from=initial&&action==='wake'?restPose:poseAt(t);
+  routine.start=t;
+  routine.end=sleeping?'asleep':'idle';
+  routine.frames=paused||action==='idle'?[]:action==='wake'?
+    [...gestures.wake,...gestures.greet]:gestures[action]||[];
+  $w('routine').textContent=sleeping?'Wake Echo':'Put Echo to sleep';
+  $w('hello').setAttribute('aria-label',sleeping?'Wake Echo':'Change Echo’s expression');
+}
+function syncRoutine(date,initial=false){
+  const period=periodAt(date.getHours());
+  if(initial||period!==routine.period){
+    const previous=routine.period;
+    routine.period=period;
+    if(initial||period==='night'||previous==='night')
+      playRoutine(period==='night'?'sleep':period==='morning'||routine.end==='asleep'?'wake':'greet',initial);
+  }
+}
+$w('routine').onclick=()=>{
+  playRoutine(routine.end==='asleep'?'wake':'sleep');
+  panel(false);draw();
+};
+$w('hello').onclick=()=>{
+  if(routine.end==='asleep')playRoutine('wake');
+  else {playRoutine('idle');expression=(expression+1)%names.length}
+  draw();
+};
+document.addEventListener('visibilitychange',()=>{
+  if(opening&&!document.hidden&&!paused)applyTheme();
+});
+function dailyFace(p){
+  const colour='#83f1ff';
+  if(p.state==='idle'){face(expression,colour,true);return}
+  if(p.state==='greet'){face(7,colour);return}
+  const shut=min(1,p.rest*1.8+p.reach);
+  for(const s of [-1,1]){
+    place(31*s,-8);
+    const h=12*(1-shut);
+    if(h>1){c.save();c.globalAlpha=1-shut;box(-6,-h,12,2*h,5,colour);c.restore()}
+    if(shut>.12){
+      c.globalAlpha=shut;
+      path('M-11 0 Q0 '+(10-23*p.reach)+' 11 0',colour,4);
+    }
+    c.restore();
+    dot(40*s,10,6,2.6,'#ff9bbd');
+  }
+  if(p.yawn>.05||p.rest>.55)dot(0,16,4+6*p.yawn,3+12*p.yawn+sin(1.9*t),colour);
+  else path('M-11 12 Q0 25 11 12',colour,4);
+}
+
 window.addEventListener('keydown',e=>{if(opening&&e.key==='Escape')panel(false)});
 for(const key of ['season','hem','sky','event'])$w(key).onchange=()=>{
  if(key==='sky'){requestID++;$w('result').textContent='';$w('local').disabled=false}
@@ -545,18 +641,34 @@ function bloom(x,y,col){
 function whiteEcho(){
  const u=min(W/(H<=525?620:335),H/(H<=525?410:688),1.65);
  const style=occasion==='Seasonal'?land:occasion;
+ const p=poseAt(t), awake=1-p.rest, breath=sin(t*1.9);
+ const y=H*(H<=525?.56:.42)+u*(6*awake*sin(t*1.7)+p.rest*(13+3*breath)-p.lift);
+ if(p.rest>.7){
+   for(let j=0;j<3;j++){
+     const q=loop(t/3+j/3);
+     place(W*(H<=525?.26:.5)+u*(99+29*q),y-u*(57+77*q),u*(.62+.6*q),-.14+.14*sin(q*6));
+     c.globalAlpha=sin(PI*q)*(p.rest-.7)/.3;
+     c.shadowColor='#142253';c.shadowBlur=7;
+     path('M-8 -8H8L-8 8H8','#fff',4);c.restore();
+   }
+ }
  const ice=grad(-80,94,'#fff','#fdfefe','#cadaef');
- place(W*(H<=525?.26:.5),H*(H<=525?.56:.42)+u*6*sin(t*1.7),u,.045*sin(t*1.3)+ox*.06);
+ place(W*(H<=525?.26:.5),y,u,p.tilt+awake*(.045*sin(t*1.3)+ox*.06));
  for(let s of [-1,1]){
-   place(s*103,22+7*sin(t*1.9+s),1,-s*.25+.13*sin(t+s));box(-14,-24,28,48,14,grad(-26,25,'white','#c0cede'));c.restore();
-   place(s*45,92+3*cos(t*1.7+s));box(-18,-9,36,28,14,grad(-9,19,'#a5bcda','white'));c.restore()
+   const wave=s===1?p.wave:0;
+   const swing=sin((t-routine.start)*13)*wave;
+   const reach=p.reach*(.96+.04*s);
+   place(s*(103+18*reach+20*wave+9*swing-6*p.rest),
+     22+7*awake*sin(t*1.9+s)-114*reach-96*wave+22*p.rest-50*p.yawn*(s===1?1:0),
+     1,-s*(.25-.92*reach)+.13*awake*sin(t+s)+.65*swing);box(-14,-24,28,48,14,grad(-26,25,'white','#c0cede'));c.restore();
+   place(s*(45-11*p.rest),92+3*awake*cos(t*1.7+s)-7*p.rest+5*p.reach,1,s*.24*p.reach);box(-18,-9,36,28,14,grad(-9,19,'#a5bcda','white'));c.restore()
  }
  c.shadowColor='#161c4166';c.shadowBlur=28;c.shadowOffsetY=10;box(-91,-90,182,181,43,ice);
  c.shadowBlur=0;c.shadowOffsetY=0;c.lineWidth=2;c.strokeStyle='#ffffffdd';c.stroke();
  box(-79,-69,158,125,37,grad(-70,53,'#93aac8','#fff'));
  box(-77,-67,154,120,35,grad(-67,54,'#051129','#112b4b','#061631'));
  for(let i=-49;i<=36;i+=3)box(-66,i,132,.55,1,'#ffffff09');
- place(ox*7,-7+oy*6);c.shadowColor='#58e4ff';c.shadowBlur=10;face(expression,'#83f1ff',true);c.restore();
+ place(ox*7*awake,-7+oy*6*awake+7*p.rest-5*p.reach);c.shadowColor='#58e4ff';c.shadowBlur=10;dailyFace(p);c.restore();
  star(0,72,11,'#80a4cb');
  if(!['Halloween','Christmas','New Year','Birthday','Summer','Winter'].includes(style)){
   place(0,-115+4*sin(t*2),1,PI/4+.14*cos(t));c.strokeStyle='white';c.lineWidth=6;c.shadowColor='#4ba3d0';c.shadowBlur=8;c.strokeRect(-10,-10,20,20);c.restore()
@@ -594,7 +706,7 @@ function whiteEcho(){
 }
 atlas.onload=()=>draw();
 if(!standalone)atlas.src='art/seasons.png';
-if(!standalone)setInterval(()=>{if(opening&&!document.hidden)applyTheme()},60000);
+if(!standalone)setInterval(()=>{if(opening&&!document.hidden&&!paused)applyTheme()},60000);
 
 const layer=document.createElement('canvas'),scratch=layer.getContext('2d');
 function draw(){
@@ -630,7 +742,7 @@ function choose(i){f=i;faceTime=paused?-5:t;thumbnail($('#faces canvas'),f);$('#
 function scene(i){prev=m;m=i;options();change=paused||i===prev?-5:t;[...bar.children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));choose(scenes[i][4])}
 scenes.forEach(([name],i)=>{let b=document.createElement('button');b.innerHTML='<i></i>'+name;images[i].addEventListener('load',()=>{let a=images[i],thumb=document.createElement('canvas');thumb.width=thumb.height=64;thumb.getContext('2d').drawImage(a,(a.width-a.height)/2,0,a.height,a.height,0,0,64,64);b.firstChild.style.backgroundImage='url('+thumb.toDataURL()+')'});b.onclick=()=>scene(i);bar.append(b)});
 names.forEach((name,i)=>{let b=document.createElement('button');b.title=icons[i]+' '+name;b.setAttribute('aria-label',b.title);b.innerHTML='<canvas width="100" height="68"></canvas>';thumbnail(b.firstChild,i);b.onclick=()=>{choose(i);dialog.close()};$('#choices').append(b)});
-$('#faces').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};$('#hit').onclick=()=>choose((f+1)%names.length);modes.onchange=()=>{choose([7,12,16,18][modes.selectedIndex])};pause.onclick=()=>{paused=!paused;motion()};window.onresize=resize;window.onpointermove=e=>{tx=e.clientX/W*2-1;ty=e.clientY/H*2-1};window.onkeydown=e=>{if(opening||closed||dialog.open||e.target===picker||e.target===modes)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(loop(f+(e.key==='ArrowRight'?1:-1),names.length))}};
+$('#faces').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};$('#hit').onclick=()=>choose((f+1)%names.length);modes.onchange=()=>{choose([7,12,16,18][modes.selectedIndex])};pause.onclick=()=>{paused=!paused;if(opening&&!paused)applyTheme();motion()};window.onresize=resize;window.onpointermove=e=>{tx=e.clientX/W*2-1;ty=e.clientY/H*2-1};window.onkeydown=e=>{if(opening||closed||dialog.open||e.target===picker||e.target===modes)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(loop(f+(e.key==='ArrowRight'?1:-1),names.length))}};
 resize();
 scene(location.hash==='#hyper'?4:0);
 setIdle(standalone);
