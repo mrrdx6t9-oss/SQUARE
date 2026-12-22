@@ -89,3 +89,37 @@ class MemoryTests(unittest.TestCase):
         self.assertTrue(self.m["upload"](EMAIL)[0])
         self.assertEqual(self.drive.upload.call_args.args[1], data)
         self.assertEqual(self.m["load"](EMAIL)[0], CHAT)
+
+    def test_recovery_failed_commit_preserves_profile(self):
+        import copy
+        profile = {"memory":{"wrapped":{}, "recovery":{}}, "protect":True, "passkey_hash":"fixture"}
+        before = copy.deepcopy(profile)
+        self.profile.save.side_effect = OSError()
+        with self.assertRaises(OSError):
+            self.m["reset_with_recovery"](EMAIL, profile, "old", "pass", "new")
+        self.assertEqual(profile, before)
+
+    def test_recovery_file_round_trip(self):
+        try:
+            from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+        except ImportError:
+            self.skipTest("Argon2id provider unavailable")
+        def derive(secret, salt, time_cost, memory_cost, parallelism, hash_len, type):
+            return Argon2id(salt=salt, length=hash_len, iterations=time_cost,
+                            lanes=parallelism, memory_cost=memory_cost).derive(secret)
+        adapter = SimpleNamespace(Type=SimpleNamespace(ID=2), hash_secret_raw=derive)
+        with patch.dict(sys.modules, {"argon2.low_level":adapter}):
+            box = SimpleNamespace(**runpy.run_path(str(ROOT / "vault/crypto_box.py")))
+        self.m["cb"] = box
+        profile = {}
+        self.m["create"](EMAIL, profile, "first fixture")
+        old, new = self.m["new_recovery"](), self.m["new_recovery"]()
+        self.m["add_recovery"](EMAIL, profile, old)
+        self.m["save_local"](EMAIL, CHAT)
+        original = self.path.read_bytes()
+        self.m["lock"]()
+        self.assertTrue(self.m["reset_with_recovery"](EMAIL, profile, old, "second fixture", new))
+        self.assertTrue(self.m["check_recovery"](profile, new))
+        self.assertTrue(self.m["open_key"](profile, "second fixture"))
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual(self.m["load"](EMAIL)[0], CHAT)

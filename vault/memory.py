@@ -173,16 +173,12 @@ def reset_with_recovery(email, profile, old_recovery_text, new_passkey, new_reco
     data_key = cb.unwrap_recovery(profile["memory"]["recovery"], old_recovery_text)
     if data_key is None:
         return False
-    snap = copy.deepcopy({k: profile.get(k) for k in
-                          ("memory", "protect", "passkey_hash", "failed_attempts", "locked_until")})
-    profile["memory"]["wrapped"] = cb.wrap_key(data_key, new_passkey)
-    profile["memory"]["recovery"] = cb.wrap_recovery(data_key, new_recovery_text)
-    up.set_passkey(profile, new_passkey)
-    try:
-        up.save(email, profile)
-    except OSError:
-        profile.update(snap)
-        raise
+    updated = copy.deepcopy(profile)
+    updated["memory"]["wrapped"] = cb.wrap_key(data_key, new_passkey)
+    updated["memory"]["recovery"] = cb.wrap_recovery(data_key, new_recovery_text)
+    up.set_passkey(updated, new_passkey)
+    up.save(email, updated)
+    profile.update(updated)
     return True
 
 

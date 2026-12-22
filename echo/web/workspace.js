@@ -6,7 +6,7 @@
   const pdfNative=native?window.squarePDF:null;
   const names={pdf:'PDF Teacher',time:'Local clock',brain:'Ask Gemini Brain',weather:'Weather',news:'News'};
   const hints={pdf:'Ask about the selected document; use the study shortcuts or write a follow-up.',time:'Shows the device’s current date and time.',brain:'Only this question and the selected mode and mood are sent to your configured Gemini provider, after confirmation.',weather:'The original public weather skill uses the city you enter. Do not enter a private address.',news:'The original public news skill looks up headlines for your optional topic.'};
-  let login=null,setup=null,security=null,memory=null;
+  const vaultButtons=[];
   let status=null,busy=false,epoch=0,pdfId=null,pdfStarting=false,pdfBusy=false,pdfEpoch=0,pdfName='',pdfTurns=[];
   const pdfSelected=()=>tool.value==='pdf';
   const pdfPanel=$('pdfTeacherControls'),pdfChoose=$('pdfChoose'),pdfEnd=$('pdfEnd'),pdfLog=$('pdfLog'),pdfDocument=$('pdfDocument');
@@ -71,10 +71,7 @@
     run.disabled=busy||pdfStarting||pdfBusy||(pdfSelected()?!pdfId:(!local&&!status?.available));
     run.textContent=pdfSelected()?'Ask Teacher':tool.value==='brain'?'Ask Brain':'Run tool';
     cancel.hidden=!busy||!status?.available;
-    if(login)login.disabled=busy;
-    if(setup)setup.disabled=busy;
-    if(security)security.disabled=busy;
-    if(memory)memory.disabled=busy;
+    for(const button of vaultButtons)button.disabled=busy;
     tool.disabled=connect.disabled=priv.disabled=busy;input.disabled=busy||pdfBusy||pdfStarting;
     if(pdfNative)renderPdf();
   }
@@ -115,32 +112,33 @@
   $('echoChat').addEventListener('close',()=>{if(!panel.hidden){reset();panel.hidden=true;conversation.hidden=false;$('chatClear').hidden=false;toggle.textContent='Tools';toggle.setAttribute('aria-expanded','false');}});
   tool.onchange=()=>{if(!pdfSelected())endPdf();input.value='';show('');selectTool();};
   connect.onclick=async()=>{if(!native||busy)return;endPdf();busy=true;controls();const token=epoch;try{const r=await native.select();if(token===epoch){show(r?.text,!r?.ok);await refresh();}}catch{if(token===epoch)show('Could not connect the original SQUARE project.',true);}finally{if(token===epoch){busy=false;controls();}}};
-  login=native?.vaultLogin&&priv.ownerDocument?.createElement('button');
-  if(login){
-    login.type='button';login.className='chatQuiet';login.textContent='Google sign-in · Vault';
-    priv.before(login);
-    login.onclick=()=>openPrivate(true);
+  for(const [label,launch] of [
+    ['Google sign-in · Vault',native?.vaultLogin],
+    ['Set up Vault profile',native?.vaultSetup],
+    ['Passkey & auto-lock',native?.vaultSecurity],
+    ['Encrypted memory',native?.vaultMemory],
+    ['Vault recovery',native?.vaultRecovery]
+  ]){
+    if(!launch||!priv.ownerDocument)continue;
+    const button=priv.ownerDocument.createElement('button');
+    button.type='button';button.className='chatQuiet';button.textContent=label;
+    button.onclick=()=>openPrivate(launch);
+    priv.before(button);
+    vaultButtons.push(button);
   }
-  setup=native?.vaultSetup&&priv.ownerDocument?.createElement('button');
-  if(setup){
-    setup.type='button';setup.className='chatQuiet';setup.textContent='Set up Vault profile';
-    priv.before(setup);
-    setup.onclick=()=>openPrivate('setup');
+  priv.onclick=()=>openPrivate(native?.openPrivate);
+  async function openPrivate(launch){
+    if(!launch||!status?.privateConsole||busy)return;
+    endPdf();busy=true;controls();const token=epoch;
+    try{
+      const result=await launch();
+      if(token===epoch)show(result?.text,!result?.ok);
+    }catch{
+      if(token===epoch)show('Could not open the private terminal.',true);
+    }finally{
+      if(token===epoch){busy=false;controls();}
+    }
   }
-  security=native?.vaultSecurity&&priv.ownerDocument?.createElement('button');
-  if(security){
-    security.type='button';security.className='chatQuiet';security.textContent='Passkey & auto-lock';
-    priv.before(security);
-    security.onclick=()=>openPrivate('security');
-  }
-  memory=native?.vaultMemory&&priv.ownerDocument?.createElement('button');
-  if(memory){
-    memory.type='button';memory.className='chatQuiet';memory.textContent='Encrypted memory';
-    priv.before(memory);
-    memory.onclick=()=>openPrivate('memory');
-  }
-  priv.onclick=()=>openPrivate(false);
-  async function openPrivate(action){if(!native||!status?.privateConsole||busy)return;endPdf();busy=true;controls();const token=epoch;try{const r=await (action==='memory'?native.vaultMemory():action==='security'?native.vaultSecurity():action==='setup'?native.vaultSetup():action?native.vaultLogin():native.openPrivate());if(token===epoch)show(r?.text,!r?.ok);}catch{if(token===epoch)show('Could not open the private terminal.',true);}finally{if(token===epoch){busy=false;controls();}}};
   $('workspaceForm').onsubmit=async e=>{
     e.preventDefault();if(busy)return;const name=tool.value;
     if(name==='pdf'){await askPdf(input.value);return;}

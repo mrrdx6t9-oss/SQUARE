@@ -193,3 +193,13 @@ Close other private terminals. In Windows Echo Tools choose **Encrypted memory**
 The original SQM1 format retains up to 60 chat messages. Tagged PDF turns are excluded. Local autosave runs after replies. Drive sync is attempted every five replies and on lock or exit while enabled. The Drive credential must match the account. Offline use can continue locally. Upload checks the last observed encrypted Drive copy and pauses on unreadable or conflicting data. This is a preflight check, not an atomic multi-device merge. Avoid concurrent sessions and preserve both copies before resolving conflicts.
 
 Manual QA requires an isolated Google test account with Drive app data access. Verify opt-in, restart, lock and unlock, offline use, restoration, and switching off with disposable messages. Never paste credentials, passkeys or recovery material into the chat.
+
+### Part 3.5 — Vault recovery
+
+Close other private terminals and choose **Vault recovery** in Windows Echo Tools. Opening the tool starts the normal unlock flow. A successful unlock may load and sync previously enabled memory. Use /recovery for status and /recovery new to create or rotate a key after confirming your passkey. Save the key privately and confirm it in the terminal. Avoid screen sharing or terminal logging.
+
+If you forgot the passkey, press Enter at the unlock prompt. Choose R when available. Enter the saved recovery key, choose a new passkey and confirm the replacement recovery key. Keep the existing recovery key until the save succeeds. Recovery preserves the encrypted history and requires the original local profile containing the wrapped keys.
+
+W is a destructive last resort. It requires confirmation, fresh same-account Google verification, a replacement passkey and typing WIPE. Saving the new protected profile removes the old memory keys before file cleanup. Cleanup failures may leave encrypted files on the device or in Drive. This operation cannot be undone through the app.
+
+For Windows QA use disposable accounts and synthetic messages. Check cancellation, restart after key rotation, preserved history and rejection of a different Google account. Never test wiping against real user data.

@@ -157,3 +157,70 @@ class SetupTests(unittest.TestCase):
         self.assertIn("Memory: not set up", self.out.getvalue())
         self.memory.create.assert_not_called()
         self.memory.forget.assert_not_called()
+
+    def forgot(self):
+        self.protected()
+        self.lock.ask_key_or_forgot.side_effect = [("forgot", None), ("cancel", None)]
+        self.lock.ask_new_passkey.return_value = "fixture-pass"
+        self.lock.ask_hidden.return_value = "fixture"
+        self.memory.has_recovery.return_value = True
+        self.memory.new_recovery.return_value = "fixture-new"
+        self.memory.check_recovery.return_value = True
+        self.memory.same_recovery.return_value = True
+        self.login.reauthenticate.return_value = (True, "Verified", "fixture-token")
+
+    def test_recovery_entry_is_status_only(self):
+        self.protected()
+        self.launch(args=["--vault-recovery"])
+        self.assertIn("Recovery key: YES", self.out.getvalue())
+        self.memory.new_recovery.assert_not_called()
+        self.memory.delete_everywhere.assert_not_called()
+
+    def test_recovery_confirm_and_reset(self):
+        self.forgot()
+        self.launch(["r", ""], args=["--vault-recovery"])
+        self.memory.reset_with_recovery.assert_called_once()
+        self.memory.delete_everywhere.assert_not_called()
+        self.assertIn("Passkey reset", self.out.getvalue())
+
+    def test_unconfirmed_recovery_clears_display_and_cancels(self):
+        self.forgot()
+        with self.assertRaises(SystemExit):
+            self.launch(["r", EOFError()], args=["--vault-recovery"])
+        self.assertGreaterEqual(self.lock.clear_screen.call_count, 2)
+        self.memory.reset_with_recovery.assert_not_called()
+
+    def test_recovery_changed_account(self):
+        self.forgot()
+        self.login.check.side_effect = [(USER, ""), (dict(USER,email="other@example.test"), "")]
+        with self.assertRaises(SystemExit):
+            self.launch(["r", ""], args=["--vault-recovery"])
+        self.memory.reset_with_recovery.assert_not_called()
+
+    def test_wipe_cancellation_and_save_failure_never_delete(self):
+        for confirm in ["cancel", "WIPE"]:
+            self.forgot()
+            with patch.object(self.up, "save", side_effect=OSError()) as save, self.assertRaises(SystemExit):
+                self.launch(["w", "yes", confirm], args=["--vault-recovery"])
+            self.assertEqual(save.call_count, int(confirm == "WIPE"))
+            self.memory.delete_everywhere.assert_not_called()
+            self.assertEqual(self.up.load(USER["email"])[0]["passkey_hash"], "old")
+
+    def test_wipe_requires_same_account_and_new_passkey(self):
+        for auth, key in [(False, "fixture"), (True, None)]:
+            self.forgot()
+            self.login.reauthenticate.return_value = (auth, "mock", "fixture" if auth else None)
+            self.lock.ask_new_passkey.return_value = key
+            with self.assertRaises(SystemExit):
+                self.launch(["w", "yes"], args=["--vault-recovery"])
+            self.memory.delete_everywhere.assert_not_called()
+
+    def test_wipe_keeps_profile_protected_even_if_cleanup_fails(self):
+        self.forgot()
+        self.memory.delete_everywhere.side_effect = OSError()
+        self.launch(["w", "yes", "WIPE"], args=["--vault-recovery"])
+        self.memory.delete_everywhere.assert_called_once_with(USER["email"], "fixture-token")
+        saved, _ = self.up.load(USER["email"])
+        self.assertTrue(self.up.is_protected(saved))
+        self.assertEqual(saved["passkey_hash"], "placeholder")
+        self.assertIn("cleanup incomplete", self.out.getvalue())

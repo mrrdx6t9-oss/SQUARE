@@ -370,19 +370,30 @@ app.whenReady().then(()=>{
   ipcMain.handle('vault-setup',(event,...args)=>launchVault(event,args,'setup'));
   ipcMain.handle('vault-security',(event,...args)=>launchVault(event,args,'security'));
   ipcMain.handle('vault-memory',(event,...args)=>launchVault(event,args,'memory'));
+  ipcMain.handle('vault-recovery',(event,...args)=>launchVault(event,args,'recovery'));
   async function launchVault(event,args,action){
-    const memory=action==='memory',setup=action==='setup',security=action==='security';
+    const {message,detail}={
+      recovery:{message:'Open Vault recovery?',
+        detail:'Close other private terminals first. Enter recovery keys only in the private terminal. Press Enter at the passkey prompt for recovery options. Opening this tool does not reset or erase anything. Enabled memory can sync after unlock.'},
+      memory:{message:'Open encrypted Vault memory?',
+        detail:'Close other private terminals first. Previously enabled memory loads and syncs with Google Drive after unlock. Saved messages can be sent to Gemini during chat. Opening this panel does not enable memory.'},
+      security:{message:'Open Vault security controls?',
+        detail:'Close other private terminals first. Unlock and manage the passkey or idle timeout in the private terminal. Locking applies only to that terminal.'},
+      setup:{message:'Set up your local Vault profile?',
+        detail:'Close other private terminals first. Use the signed-in Vault account to choose a name, Echo voice and protection. Enter passkeys only in the private terminal. This does not change your web account.'},
+      login:{message:'Sign in to SQUARE Vault with Google?',
+        detail:'Use the connected Windows project. Close other private terminals first. Google may request your profile, email and hidden app data folder. Login credentials stay in your Windows user folder. Existing profiles still require their configured unlock. This is separate from the Echo web account.'},
+    }[action];
     const root=legacy.getRoot();
     const valid=()=>!quitting&&root&&root===legacy.getRoot()&&legacyPage(event)&&
       event.senderFrame===main.webContents.mainFrame&&legacy.status().privateConsole;
-    const cancelled={ok:false,text:memory?'Vault memory was not launched.':security?'Vault security was not launched.':setup?'Vault setup was not launched.':'Vault sign-in was not launched.'};
+    const cancelled={ok:false,text:'Vault terminal was not launched.'};
     if(args.length||vaultPrompt||!valid())return cancelled;
     vaultPrompt=true;
     try{
       const answer=await dialog.showMessageBox(main,{
         type:'question',buttons:['Cancel','Continue in private terminal'],defaultId:0,cancelId:0,
-        message:memory?'Open encrypted Vault memory?':security?'Open Vault security controls?':setup?'Set up your local Vault profile?':'Sign in to SQUARE Vault with Google?',
-        detail:memory?'Close other private terminals first. Previously enabled memory loads and syncs with Google Drive after unlock. Saved messages can be sent to Gemini during chat. Opening this panel does not enable memory.':security?'Close other private terminals first. Unlock and manage the passkey or idle timeout in the private terminal. Locking applies only to that terminal.':setup?'Close other private terminals first. Use the signed-in Vault account to choose a name, Echo voice and protection. Enter passkeys only in the private terminal. This does not change your web account.':'Use the connected Windows project. Close other private terminals first. Google may request your profile, email and hidden app data folder. Login credentials stay in your Windows user folder. Existing profiles still require their configured unlock. This is separate from the Echo web account.'
+        message,detail
       });
       if(answer.response!==1||!valid())return cancelled;
       return await legacy.openPrivate(action==='login'?true:action);
