@@ -61,3 +61,20 @@ body.dashboard:not(.opening) #hit{z-index:1}
   body.dashboard:not(.opening) #echoChat .chatLog{padding-inline:clamp(20px,5vw,86px)}
   body.dashboard:not(.opening) #echoChat .chatComposer{margin-inline:clamp(20px,5vw,86px)}
 }
+
+/* A separate translucent conversation workspace and compact saved-chat rail. */
+#squareSidebar .sideHistory{min-height:110px;max-height:34vh}
+#squareSidebar #sideHistoryList{display:flex;flex-direction:column;gap:3px;min-height:0;overflow:auto;scrollbar-width:none}
+#squareSidebar #sideHistoryList::-webkit-scrollbar{display:none}
+#squareSidebar .historyItem{display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:32px;padding:6px 9px;font-size:12px;flex:none}
+#squareSidebar .historyItem[aria-current=true]{background:#ffffff23;border-color:#b2e9f442}
+#squareSidebar .historyNote{font-size:11px;line-height:1.4;color:#b5cad9;margin:0 4px}
+#squareSidebar .sideNav #sideNewChat{background:#ffffff12;border-color:#ffffff27}
+body.dashboard #echoChat{background:#0b1c2ac2;backdrop-filter:blur(26px) saturate(1.17)}
+body.dashboard #echoChat::before{background-image:linear-gradient(155deg,#06132158,#07172822 55%,#0413235c);opacity:.78}
+body.dashboard #echoChat .chatTop{background:#07162865}
+body.dashboard #echoChat .chatModeBar,body.dashboard #echoChat .chatMoodBar{background:#07162835}
+body.dashboard #echoChat .chatLog{scrollbar-width:none}
+body.dashboard #echoChat .chatLog::-webkit-scrollbar{display:none}
+#chatHistoryToggle{display:none}
+@media(max-width:650px){#chatHistoryToggle{display:inline-flex}}

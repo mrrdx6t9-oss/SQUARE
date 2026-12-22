@@ -36,3 +36,12 @@ test('actual desktop Python Groq adapter uses mocked transport, not live credent
  const run=spawnSync(process.platform==='win32'?'python':'python3',['-m','unittest','discover','-s','tests','-p','test_groq_provider.py'],{cwd:path.join(__dirname,'../..'),encoding:'utf8',timeout:10000});
  assert.equal(run.status,0,run.error?.message||run.stderr);
 });
+
+test('bounded text attachment and history are included as untrusted reference data',()=>{
+ const file={name:'notes.txt',text:'The answer is 42.'};
+ const data=validated({...body,attachment:file,history:[{prompt:'previous',reply:'reply',attachment:file}]});
+ assert.ok(data);assert.match(data[1].content,/The answer is 42/);assert.match(data.at(-1).content,/untrusted reference data/);
+ assert.equal(validated({...body,attachment:{name:'notes.txt',text:'a'.repeat(6001)}}),null);
+ assert.equal(validated({...body,attachment:{name:'notes.txt',text:'a',extra:true}}),null);
+ assert.equal(validated({...body,history:[{prompt:'p',reply:'r',attachment:{name:'notes.txt',text:'\0'}}]}),null);
+});

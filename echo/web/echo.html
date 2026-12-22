@@ -115,8 +115,9 @@ body.clear{background:transparent}
   <div class="chatTop">
     <img id="chatAvatar" alt="" width="42" height="42">
     <div class="chatIdentity"><h2 id="chatName">Echo</h2><p id="chatWorld">Chill</p></div>
+    <button id="chatHistoryToggle" class="chatQuiet" type="button" aria-label="Show chat history">Chats</button>
     <button id="workspaceToggle" class="chatQuiet" type="button" aria-expanded="false" aria-controls="workspacePanel">Tools</button>
-    <button id="chatClear" class="chatQuiet" type="button" title="Clear conversation">Clear</button>
+    <button id="chatClear" class="chatQuiet" type="button" title="Delete current conversation">Clear</button>
     <button id="chatClose" class="chatIcon" type="button" aria-label="Close chat">×</button>
   </div>
   <div class="chatModeBar">
@@ -148,10 +149,17 @@ body.clear{background:transparent}
     <button type="button" data-chat-prompt="What can you do?">What can you do?</button>
   </div>
   <form id="chatForm" class="chatComposer">
-    <textarea id="chatInput" aria-label="Message Echo" placeholder="Message Echo…" maxlength="2000" rows="1" required></textarea>
-    <button id="chatMic" class="earsMic" type="button" hidden disabled aria-label="Dictate message with Ears" title="Dictate a message with Ears" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></button>
+    <div id="chatFileChip" hidden><span id="chatFileName"></span><button id="chatFileRemove" type="button" class="chatQuiet" aria-label="Remove attachment">×</button></div>
+    <textarea id="chatInput" aria-label="Message Echo" placeholder="Message Echo…" maxlength="2000" rows="2" required></textarea>
+    <input id="chatFileInput" type="file" hidden>
+    <div class="composerTools">
+      <button id="chatFileButton" type="button" class="composerTool" aria-label="Attach a text file" title="Attach a text file"><span aria-hidden="true">＋</span> Attach</button>
+      <button id="chatEyes" type="button" class="composerTool" aria-label="Sample expression with Eyes" title="Local camera expression sample" aria-pressed="false"><span aria-hidden="true">◎</span> Eyes</button>
+      <button id="chatMic" class="earsMic composerTool" type="button" hidden disabled aria-label="Dictate message with Ears" title="Dictate a message with Ears" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg><span>Ears</span></button>
     <button id="chatSend" type="submit" aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button>
+    </div>
   </form>
+  <div id="chatEyesStatus" role="status"></div>
   <div id="chatEarsStatus" class="earsStatus" role="status" hidden></div>
   <div id="chatStatus" class="chatStatus" role="status">Groq AI · private session</div>
   </section>
@@ -1100,5 +1108,5 @@ if(desktop){
   window.addEventListener('pagehide',()=>finishSession(true));
 }
 syncPlayback();
-</script><script src="face-cue.js"></script><script src="chat.js"></script><script src="workspace.js"></script><script src="ears.js"></script><script src="dashboard.js"></script><script src="access.js"></script></html>
+</script><script src="face-cue.js"></script><script src="chat-history.js"></script><script src="chat.js"></script><script src="workspace.js"></script><script src="ears.js"></script><script src="web-ears.js"></script><script src="dashboard.js"></script><script src="access.js"></script></html>
 

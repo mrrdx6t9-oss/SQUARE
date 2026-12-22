@@ -6,11 +6,13 @@
   sidebar.innerHTML=`<div class="sideTop"><span class="sideBrand">SQUARE</span><button id="sideCollapse" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar">☷</button></div>
   <div class="sideNav">
     <button id="sideHome" type="button" title="Home"><span class="sideIcon" aria-hidden="true">⌂</span><span class="sideText">Home</span></button>
+    <button id="sideNewChat" type="button" title="New chat"><span class="sideIcon" aria-hidden="true">＋</span><span class="sideText">New chat</span></button>
     <button id="sideChat" type="button" title="Chat with Echo"><span class="sideIcon" aria-hidden="true">◫</span><span class="sideText">Chat with Echo</span></button>
     <button id="sideEyes" type="button" title="Eyes" aria-expanded="false" aria-controls="sideEyesPane"><span class="sideIcon" aria-hidden="true">◉</span><span class="sideText">Eyes</span></button>
     <button id="sideTools" type="button" title="Workspace"><span class="sideIcon" aria-hidden="true">▦</span><span class="sideText">Workspace</span></button>
     <button id="sideAccount" type="button" title="Account and companion"><span class="sideIcon" aria-hidden="true">♙</span><span class="sideText">Account</span></button>
   </div>
+  <section class="sideSection sideHistory"><div class="sideLabel">Chat history</div><div id="sideHistoryList" role="group" aria-label="Saved conversations"></div><p id="sideHistoryNote" class="historyNote">Loading chats…</p></section>
   <section class="eyesPane" id="sideEyesPane" hidden>
     <p id="sideEyesInfo">Eyes uses your camera only when requested. Expression cues are approximate, not a reading of your emotions.</p>
     <label class="sideLabel" for="sideMoodSource">Mood source</label>
@@ -35,8 +37,11 @@
   setCollapsed(collapsed);
   collapse.onclick=()=>{if(!collapsed)stop();setCollapsed(!collapsed);};
   $('sideHome').onclick=()=>{if($('echoChat').open)$('echoChat').close();$('home').click();};
-  $('sideChat').onclick=()=>{$('chatToggle').click();if(!$('workspacePanel').hidden)$('workspaceToggle').click();};
+  $('sideChat').onclick=()=>window.EchoChatWorkspace.open();
   $('sideTools').onclick=()=>{$('chatToggle').click();if($('workspacePanel').hidden)$('workspaceToggle').click();};
+  window.EchoChatWorkspace.attachHistory($('sideHistoryList'),$('sideNewChat'),$('sideHistoryNote'));
+  $('enter').addEventListener('click',()=>window.EchoChatWorkspace.open());
+  $('chatHistoryToggle').onclick=()=>{if($('echoChat').open)$('echoChat').close();setCollapsed(false);$('sideNewChat').focus();};
   $('sideAccount').onclick=()=>{location.href='index.html';};
   eyesToggle.onclick=()=>{if($('echoChat').open)$('echoChat').close();if(collapsed)setCollapsed(false);pane.hidden=!pane.hidden;eyesToggle.setAttribute('aria-expanded',String(!pane.hidden));if(pane.hidden)stop();};
   function stop(){epoch++;camera?.stop();if(native&&state.snapshot().pending?.requested)$('sampleEyes').click();busy=false;sample.textContent='Sample expression';check.disabled=false;status.textContent='Camera off.';}
@@ -69,6 +74,11 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   window.addEventListener('pagehide',stop);
   // Browser permission prompts can temporarily blur the window. Visibility loss, explicit cancel, and page exit stop capture.
+  const composerEyes=$('chatEyes'),composerStatus=$('chatEyesStatus');
+  function syncComposerEyes(){const active=busy||!!(native&&state.snapshot().pending?.requested);composerEyes.setAttribute('aria-pressed',String(active));composerEyes.title=active?'Cancel Eyes sample':'Sample expression locally with Eyes';composerStatus.textContent=status.textContent==='Camera off.'?'':status.textContent;}
+  composerEyes.onclick=()=>{sample.click();syncComposerEyes();};
+  const eyesMonitor=new MutationObserver(syncComposerEyes);eyesMonitor.observe(status,{childList:true,subtree:true,characterData:true});
+  $('echoChat').addEventListener('close',()=>{stop();syncComposerEyes();});
   $('home').addEventListener('click',stop);
   $('chatToggle').addEventListener('click',stop);
 })();

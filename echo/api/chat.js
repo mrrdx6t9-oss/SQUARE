@@ -12,7 +12,7 @@ function createHandler({env=process.env,fetcher=fetch}={}){
     const auth=req.headers.authorization;
     if(typeof auth!=='string'||!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(auth))return res.status(401).json({ok:false,text:'Sign in to SQUARE to use AI.'});
     let body=req.body;
-    if(typeof body==='string'){if(body.length>30000)return res.status(413).json({ok:false,text:'Request too large.'});try{body=JSON.parse(body);}catch{return res.status(400).json({ok:false,text:'Invalid JSON.'});}}
+    if(typeof body==='string'){if(body.length>90000)return res.status(413).json({ok:false,text:'Request too large.'});try{body=JSON.parse(body);}catch{return res.status(400).json({ok:false,text:'Invalid JSON.'});}}
     if(!validated(body))return res.status(400).json({ok:false,text:'Unsupported chat request.'});
     try{
       const verified=await fetcher(AUTH_URL,{headers:{apikey:PUBLIC_KEY,Authorization:auth},signal:AbortSignal.timeout(5000)});

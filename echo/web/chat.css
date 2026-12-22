@@ -111,3 +111,27 @@ body:is(.opening,.idle,.embed,.desktop) #chatToggle{display:none!important}
 #pdfLog .pdfAnswer{background:#0b263a;align-self:stretch}
 #echoChat #faceCheckStatus{flex:1 1 100%;font-size:11px;color:var(--chat-muted);line-height:1.35}
 #echoChat #faceCheckStatus:empty{display:none}
+
+/* The composer has room for a real draft, with explicit input tools. */
+#echoChat .chatComposer{flex-direction:column;align-items:stretch;padding:10px 12px 8px;gap:5px;background:#0a213ba0;backdrop-filter:blur(20px);border-radius:24px}
+#echoChat .chatComposer textarea{flex:none;width:100%;min-height:66px;max-height:180px;padding:8px 9px;line-height:1.55}
+#echoChat .composerTools{display:flex;align-items:center;gap:7px}
+#echoChat .composerTool{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:6px 12px;border-radius:13px;color:#e2f4ff;background:#ffffff12;border:1px solid #ffffff27;font:600 12px system-ui;backdrop-filter:none}
+#echoChat .composerTool:hover:not(:disabled){background:#ffffff25;border-color:#ffffff4a}
+#echoChat .composerTool:focus-visible{outline:2px solid var(--chat-accent,#39d6dd);outline-offset:2px}
+#echoChat .composerTool[aria-pressed=true]{background:#ffffff32;border-color:var(--chat-accent,#39d6dd)}
+#echoChat #chatMic{display:inline-flex;width:auto;min-width:42px}
+#echoChat #chatSend{margin-left:auto;width:44px;height:44px;border-radius:14px}
+#echoChat #chatFileChip{display:flex;align-items:center;gap:6px;background:#ffffff10;border:1px solid #ffffff22;border-radius:11px;padding:5px 6px 5px 11px;font-size:12px;min-width:0}
+#echoChat #chatFileName{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:1}
+#echoChat #chatFileRemove{padding:4px 8px;border-radius:8px;font-size:17px;line-height:1}
+#echoChat .chatFileLabel{font-size:11px;font-weight:650;border-bottom:1px solid #07192a33;margin-bottom:5px;padding-bottom:4px}
+#echoChat #chatEyesStatus{padding:5px 18px 0;font-size:11px;color:var(--chat-muted)}
+#echoChat #chatEyesStatus:empty{display:none}
+#echoChat .chatSuggestions{margin-inline:clamp(0px,4vw,58px)}
+@media(max-width:650px){
+ #echoChat .chatComposer{margin-inline:10px}
+ #echoChat .composerTool{padding-inline:9px;font-size:11px}
+ #echoChat .chatComposer textarea{min-height:54px}
+ #echoChat .chatModeBar,#echoChat .chatMoodBar{padding-block:4px}
+}
