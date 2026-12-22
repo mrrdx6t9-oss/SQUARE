@@ -135,3 +135,12 @@ metrics. No training or model modification, camera capture, storage,
 network or claim of actual emotion accuracy is added. The Eyes CI
 workflow requires the original bundled model to run on both OSes.
 Real FER2013 evaluation and physical webcam QA remain pending.
+
+### Part 2 Step 4 — live expression diagnostic
+
+Full native Echo → Chat → Live expression. A separate native consent starts a
+single local Python worker in the trusted checkout. It owns the only stream
+for this diagnostic. Echo displays transient labels, never scores or images.
+See eyes/README.md for protocol and echo/README.md for Windows verification.
+No change to the standalone developer tools, MediaPipe sampling, mood source,
+Brain, Vault or public web capabilities. Step 2.5 is deliberately separate.

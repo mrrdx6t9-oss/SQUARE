@@ -10,7 +10,11 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
   const app=new EventEmitter();Object.assign(app,{requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getPath:()=>root,quit(){}});
   const area={workArea:{x:0,y:0,width:1600,height:900}};
   const electron={app,dialog:{showMessageBox:async()=>({response:consent}),showOpenDialog:async()=>{picks++;return {canceled:!picked,filePaths:picked?[picked]:[]};}},BrowserWindow:Window,ipcMain:{handle:(name,fn)=>handlers[name]=fn,on:(name,fn)=>events[name]=fn},session:{defaultSession:{setPermissionRequestHandler:f=>permissionRequest=f,setPermissionCheckHandler:f=>permissionCheck=f}},screen:{getDisplayNearestPoint:()=>area,getPrimaryDisplay:()=>area},Tray,Menu:{buildFromTemplate:x=>x},nativeImage:{createFromPath:()=>({resize:()=>null})},protocol:{registerSchemesAsPrivileged(){},handle(){}},net:{},shell:{},globalShortcut:{register(){},unregisterAll(){}}};
-  const original=Module._load;Module._load=function(name,...args){if(name==='electron')return electron;return original.call(this,name,...args);};
+  let preview,stopCount=0;
+  const fakeLive={busy:()=>false,stop:()=>stopCount++,start:(_root,valid,display)=>{
+    preview={valid,display};return true;
+  }};
+  const original=Module._load;Module._load=function(name,...args){if(name==='electron')return electron;if(name==='./live-expression.cjs')return {createLive:()=>fakeLive};return original.call(this,name,...args);};
   try{
     require('../desktop/main.cjs');
     await new Promise(resolve=>setImmediate(resolve));
@@ -78,6 +82,7 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     assert.equal((await handlers['eyes-check'](echoEvt)).ok,false);
     assert.equal(handlers['host-test'](appEvt),false);
     assert.equal((await opening).ok,true);
+    assert.equal((await handlers['eyes-live'](echoEvt)).ok,false);
     const check=windows.at(-1), checkURL='square://app/eyes-check.html';
     assert.equal(check.url,checkURL);assert.equal(check.opts.modal,true);assert.equal(check.opts.webPreferences.nodeIntegration,false);assert.equal(check.opts.webPreferences.preload,undefined);
     const requestPerm=(wc,types,details={})=>{let allowed;permissionRequest(wc,'media',r=>allowed=r,{mediaTypes:types,requestingUrl:checkURL,isMainFrame:true,...details});return allowed;};
@@ -97,6 +102,25 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     check.emit('blur');assert.equal(check.isDestroyed(),true);assert.equal(requestPerm(check.webContents,['video']),false);
     assert.equal((await handlers['eyes-check'](echoEvt)).ok,true);
     const check2=windows.at(-1);main.webContents.emit('did-start-navigation');assert.equal(check2.isDestroyed(),true);
+    for(const sender of [appEvt,overEvt,{...echoEvt,senderFrame:{url:echoEvt.senderFrame.url}}]){
+      assert.equal((await handlers['eyes-live'](sender)).ok,false);
+    }
+    assert.equal((await handlers['eyes-live'](echoEvt,'path')).ok,false);
+    consent=0;assert.equal((await handlers['eyes-live'](echoEvt)).ok,false);
+    consent=1;assert.equal((await handlers['eyes-live'](echoEvt)).ok,true);
+    const live=windows.at(-1);
+    assert.match(live.opts.webPreferences.preload,/live-preload/);
+    assert.equal(requestPerm(live.webContents,['video'],{requestingUrl:live.url}),false);
+    assert.equal((await handlers['eyes-check'](echoEvt)).ok,false);
+    assert.equal(handlers['host-test'](appEvt),false);
+    live.isVisible=live.isFocused=()=>live.showing;
+    live.webContents.getURL=()=>live.url;
+    live.emit('ready-to-show');live.emit('show');
+    assert.ok(preview.valid());preview.display('unsure');
+    assert.deepEqual(live.webContents.sent,[['live-label','unsure']]);
+    live.emit('blur');assert.ok(live.isDestroyed());assert.equal(stopCount,1);
+    preview.display('happy');assert.equal(live.webContents.sent.length,1);
+    assert.equal(main.webContents.sent.some(([name])=>name==='live-label'),false);
     const consentRace=handlers['eyes-check'](echoEvt);main.webContents.emit('did-start-navigation');assert.equal((await consentRace).ok,false);
     // Host deadline destroys the diagnostic window even if the renderer stalls.
     const schedule=global.setTimeout;let deadline;

@@ -93,3 +93,29 @@ Its standalone window and its original dependencies remain unchanged.
 The new UI is tested using simulated capture and Electron IPC; physically
 test the native camera, model loading, preview tracking and physical camera
 indicator on Windows before release.
+
+## Part 2.4 · Live expression (native only)
+
+Install the root requirements in the checkout's .venv and use the current
+Echo desktop sources. In a packaged host, connect that trusted SQUARE folder
+in Tools first. In full Echo Chat, choose **Live expression**, read the
+notice and select **Start live expression**. Include only yourself. The
+estimate is an uncertain description of a facial expression, not a reading
+of feelings or health. Use **Stop & close** or Escape to cancel. Windows
+may require camera access for desktop apps. No microphone or web camera
+permission is granted by this feature. Check camera remains face-only.
+
+### Windows device acceptance checklist
+
+- [ ] Decline consent and check the camera light stays off. Try a missing
+      model or dependency and verify unavailability before camera access.
+- [ ] With consent, check no-face, uncertain and single-face readouts.
+      Test multiple boxes with a synthetic fixture. Do not include bystanders.
+- [ ] Try OS denial, camera in use and disconnection. Confirm safe failure.
+- [ ] Stop, blur, minimize, navigate away, quit and wait for the 30-second
+      timeout in separate runs. Confirm the camera indicator and Python
+      process exit, then reopen and check no previous result reappears.
+- [ ] Check wake sampling, Check camera and Ears cannot overlap the session
+      and that normal operation resumes. Verify no new chat, mood change,
+      files, recordings or external requests arise from the diagnostic.
+- [ ] Check the browser build contains no live diagnostic or local bridge.
