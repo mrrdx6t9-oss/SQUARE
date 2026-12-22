@@ -1,0 +1,33 @@
+# SQUARE integration and release checkpoints
+
+The root is the original Python-based SQUARE system. The `echo/` folder is the independent Electron/web companion. Do not delete the original tree when deploying the companion.
+
+| Part | Owner/source | Status in unified repository |
+|---|---|---|
+| 1.1–1.5 Brain | `brain/` | Original modes, moods, Gemini, conversation and PDF support retained. |
+| 2.1–2.5 Eyes | `eyes/`, `echo/web/camera.js` | Original local classifier and separate Echo face inference retained. |
+| 3.1–3.5 Vault | `vault/` | Original local/Drive workflow retained; intentionally not exposed to the browser. |
+| 4.1–4.4 Skills | `skills/` | Original public and private skills retained. Banking is not implemented. No confirmed 4.5 specification. |
+| 5.1–5.3 | Original avatar and voice history | Preserved in Git history. |
+| 5.4 | `feature/echo-5-4`, PR #4 | Merged; original root changes preserved. |
+| 5.5 | `archive/echo-5-5` | Archived exact source checkpoint; later 5.6 contains the companion implementation. |
+| 5.6 | `feature/echo-5-6`, PR #5 | Merged; independent companion, chat, owner-only Supabase storage and external handoffs. |
+| 5.7 | `feature/workspace-5-7` | Proposed additive integration; local-only Python bridge, private terminal launcher, regression tests. |
+
+## Known commit checkpoints
+
+- 5.4: `865cc66b1e00edc2b753a99ad329d83fd5fd6f66`
+- 5.5: `7d7c3ed93dc9f995ceba778a800eb479abd8b702`
+- 5.6: `61bc25b94111a8d01ee37bf7c37c2c21ba4d1c8e`
+- Unified master (both merges): `5376f2846ce5433cc1af172d188bee1613df6c8c`
+
+These immutable commit SHAs and retained branches are checkpoints, not formal GitHub release tags.
+
+## Release gate
+- Run `cd echo && npm test && node scripts/build-web.cjs` after installing the locked dependencies.
+- Install original Python requirements privately; do not commit `.env` or account credentials.
+- Run physical Windows QA for microphone, camera, wake word, voices, window behavior, Python bridge, original private terminal and account confirmation.
+- Test actual Gemini, OpenWeather and GNews keys on the user's device. Use owner-approved test accounts for private integrations.
+- Confirm Supabase owner-only access and email verification on the real account.
+- Grant Vercel's GitHub application access to the private repository; choose `echo` as project root; keep independent known-good preview until the linked deployment is verified.
+- Publish formal releases only after the release gate; preserve historical source and artifacts.

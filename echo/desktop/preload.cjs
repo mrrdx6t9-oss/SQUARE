@@ -18,3 +18,12 @@ contextBridge.exposeInMainWorld('squareDesktop', {
   drag: (id, kind, x, y) => ipcRenderer.send('echo-drag', id, kind, x, y),
   pin: (id, value) => ipcRenderer.send('echo-pin', id, value)
 });
+
+// Explicit, bounded workspace operations. Native host verifies the sender.
+contextBridge.exposeInMainWorld('squareWorkspace', {
+  status: () => ipcRenderer.invoke('legacy-status'),
+  select: () => ipcRenderer.invoke('legacy-select'),
+  run: request => ipcRenderer.invoke('legacy-run', request),
+  cancel: () => ipcRenderer.invoke('legacy-cancel'),
+  openPrivate: () => ipcRenderer.invoke('legacy-private')
+});

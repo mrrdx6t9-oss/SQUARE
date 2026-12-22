@@ -16,6 +16,14 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     const [main,overlay]=windows;const event=w=>({sender:w.webContents,senderFrame:{url:w.url}});
     const appEvt=event(main), overEvt=event(overlay);
     assert.equal(handlers['host-status'](appEvt).camera,false);
+    assert.equal(handlers['legacy-status'](appEvt),null);
+    assert.equal(handlers['legacy-status'](overEvt),null);
+    const echoEvt={sender:main.webContents,senderFrame:{url:'square://app/echo.html?echo=girl'}};
+    main.webContents.mainFrame=echoEvt.senderFrame;
+    assert.equal(typeof handlers['legacy-status'](echoEvt).available,'boolean');
+    assert.equal(handlers['legacy-status']({...echoEvt,senderFrame:{url:echoEvt.senderFrame.url}}),null);
+    assert.equal(await handlers['legacy-run'](overEvt,{kind:'skill',name:'time',text:''}).then(x=>x.ok),false);
+    assert.equal(await handlers['legacy-run'](echoEvt,{kind:'skill',name:'gmail',text:''}).then(x=>x.ok),false);
     events['echo-ready'](overEvt);
     assert.equal(overlay.showing,false);
     assert.equal(handlers['host-test'](overEvt),false);

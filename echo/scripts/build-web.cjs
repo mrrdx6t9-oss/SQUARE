@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),src=path.join(root,'web'),out=path.join(root,'dist');
 fs.rmSync(out,{recursive:true,force:true});fs.mkdirSync(out,{recursive:true});
-for(const file of ['index.html','echo.html','account.js','config.js','chat.css','chat-engine.js','chat.js','boy.webp','girl.webp']){
+for(const file of ['index.html','echo.html','account.js','config.js','chat.css','chat-engine.js','chat.js','workspace.js','boy.webp','girl.webp']){
  fs.copyFileSync(path.join(src,file),path.join(out,file));
 }
 fs.cpSync(path.join(src,'art'),path.join(out,'art'),{recursive:true});
