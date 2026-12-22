@@ -2,7 +2,13 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {createBrainSession}=require('../desktop/brain-session.cjs'),{readPdf,MAX_PDF_BYTES}=require('../desktop/pdf-file.cjs');
 const request=text=>({text,mode:'teacher',mood:'caring'});
 function fixture(t){
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'square-pdf-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'square-pdf-'));
+ const sessions=[];
+ t.after(async()=>{
+   for(const session of sessions)session.reset();
+   // Stop workers before deleting the fixture on Windows.
+   await fs.promises.rm(root,{recursive:true,force:true,maxRetries:12,retryDelay:100});
+ });
  for(const file of ['brain/chat.py','skills/core.py','skills/clock.py','vault/onboarding.py','requirements.txt']){
    const p=path.join(root,file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'');
  }
@@ -20,17 +26,17 @@ class Fake:
   return (document.data[:40].decode() if document else "NO_PDF")+" | "+instruction+" | "+" | ".join(m["text"] for m in messages if m["role"]=="user")
 def create_provider(): return Fake()
 `);
- return root;
+ return {root, createSession(options){const session=createBrainSession(options);sessions.push(session);return session;}};
 }
 test('native file reader verifies signature, extension and bounded size, exposes only basename',t=>{
- const root=fixture(t),pdf=path.join(root,'lecture.pdf'),fake=path.join(root,'fake.pdf'),notpdf=path.join(root,'lecture.txt'),large=path.join(root,'large.pdf');
+ const {root,createSession}=fixture(t),pdf=path.join(root,'lecture.pdf'),fake=path.join(root,'fake.pdf'),notpdf=path.join(root,'lecture.txt'),large=path.join(root,'large.pdf');
  fs.writeFileSync(pdf,'%PDF-1.4\nmarker');fs.writeFileSync(fake,'not pdf');fs.writeFileSync(notpdf,'%PDF-1.4');fs.writeFileSync(large,'%PDF-1.4');fs.truncateSync(large,MAX_PDF_BYTES+1);
  const r=readPdf(pdf);assert.equal(r.ok,true);assert.equal(r.name,'lecture.pdf');assert.equal(r.data.toString(),'%PDF-1.4\nmarker');
  for(const p of [fake,notpdf,large,root,'relative.pdf',path.join(root,'missing.pdf')])assert.equal(readPdf(p).ok,false);
 });
 test('actual PDF worker preserves document-only history, reuses presets and rejects ordinary or injected requests',async t=>{
- const root=fixture(t),pdf=createBrainSession({pdf:true,timeoutMs:5000}),normal=createBrainSession({timeoutMs:5000});
- t.after(()=>{pdf.reset();normal.reset();});
+ const {root,createSession}=fixture(t),pdf=createSession({pdf:true,timeoutMs:5000}),normal=createSession({timeoutMs:5000});
+
  assert.equal(pdf.open(root,Buffer.from('not pdf')).ok,false);
  assert.equal(normal.open(root,Buffer.from('%PDF-1.4')).ok,false);
  const ordinary=normal.open(root).id;await normal.ask(ordinary,request('NORMAL_PRIVATE'));
@@ -46,7 +52,7 @@ test('actual PDF worker preserves document-only history, reuses presets and reje
  assert.match(fresh.text,/DOCUMENT_B/);assert.doesNotMatch(fresh.text,/DOCUMENT_A|my answer/);assert.match(fresh.text,/6-8 short bullet points/);
 });
 test('cancelling an in-flight PDF request clears local session; stale replies cannot reach new document',async t=>{
- const root=fixture(t),pdf=createBrainSession({pdf:true,timeoutMs:5000});t.after(()=>pdf.reset());
+ const {root,createSession}=fixture(t),pdf=createSession({pdf:true,timeoutMs:5000});
  const id=pdf.open(root,Buffer.from('%PDF-1.4 DOCUMENT_A')).id;
  const pending=pdf.ask(id,request('slow'));assert.equal(pdf.end(id),true);assert.equal((await pending).reset,true);
  const newId=pdf.open(root,Buffer.from('%PDF-1.4 DOCUMENT_B')).id;

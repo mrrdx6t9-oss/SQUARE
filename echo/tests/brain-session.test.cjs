@@ -4,7 +4,12 @@ const {createBrainSession,valid}=require('../desktop/brain-session.cjs');
 const request=text=>({text,mode:'teacher',mood:'caring'});
 function fixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'square-brain-session-'));
-  t.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
+  const sessions=[];
+  t.after(async()=>{
+    for(const session of sessions)session.reset();
+    // Windows locks a worker's current directory until its process exits.
+    await fs.promises.rm(root,{recursive:true,force:true,maxRetries:12,retryDelay:100});
+  });
   for(const file of ['brain/chat.py','skills/core.py','skills/clock.py','vault/onboarding.py','requirements.txt']){
     const p=path.join(root,file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,'');
   }
@@ -23,15 +28,15 @@ class Fake:
   return history
 def create_provider(): return Fake()
 `);
-  return root;
+  return {root, createSession(options){const session=createBrainSession(options);sessions.push(session);return session;}};
 }
 test('session accepts only a bounded explicit message, mode and mood',()=>{
   assert.equal(valid(request('hello')),true);
   for(const r of [null,[],request(''),request('x'.repeat(2001)),request('a\0b'),{...request('hi'),file:'a'},{...request('hi'),mode:'admin'},{...request('hi'),mood:'bad'},{...request('hi'),history:[]}])assert.equal(valid(r),false);
 });
 test('real persistent Python Brain remembers follow-ups, bounds history, and isolates new sessions',async t=>{
-  const root=fixture(t);const session=createBrainSession({timeoutMs:5000});
-  t.after(()=>session.reset());
+  const {root,createSession}=fixture(t);const session=createSession({timeoutMs:5000});
+
   assert.equal(session.status(root).available,true);
   assert.equal((await session.ask('no-consent',request('hello'))).ok,false);
   const opened=session.open(root);assert.equal(opened.ok,true);
@@ -51,8 +56,8 @@ test('real persistent Python Brain remembers follow-ups, bounds history, and iso
   assert.equal((await session.ask(newId,request('fresh'))).text,'fresh');
 });
 test('cancellation kills pending context; stale replies cannot fill a new session',async t=>{
-  const root=fixture(t);const reset=[];
-  const session=createBrainSession({timeoutMs:5000,onReset:r=>reset.push(r)});t.after(()=>session.reset());
+  const {root,createSession}=fixture(t);const reset=[];
+  const session=createSession({timeoutMs:5000,onReset:r=>reset.push(r)});
   const id=session.open(root).id;
   assert.equal((await session.ask(id,request('ready'))).ok,true);
   const slow=session.ask(id,request('slow'));
@@ -63,8 +68,8 @@ test('cancellation kills pending context; stale replies cannot fill a new sessio
   assert.equal((await session.ask(newId,request('new'))).text,'new');
 });
 test('timeout and idle expiration clear the session and require consent again',async t=>{
-  const root=fixture(t),session=createBrainSession({timeoutMs:1000,idleMs:40});
-  t.after(()=>session.reset());
+  const {root,createSession}=fixture(t),session=createSession({timeoutMs:1000,idleMs:40});
+
   let id=session.open(root).id;
   let response=await session.ask(id,request('slow'));
   assert.equal(response.reset,true);assert.match(response.text,/timed out/);
@@ -75,9 +80,9 @@ test('timeout and idle expiration clear the session and require consent again',a
 });
 
 test('malformed or mismatched child replies end the session without exposing raw output',async t=>{
-  const root=fixture(t),script=path.join(root,'bad-worker.py');
+  const {root,createSession}=fixture(t),script=path.join(root,'bad-worker.py');
   fs.writeFileSync(script,'import sys\nsys.stdin.readline()\nprint("PRIVATE_RAW_OUTPUT", flush=True)\n');
-  const session=createBrainSession({script,timeoutMs:5000});t.after(()=>session.reset());
+  const session=createSession({script,timeoutMs:5000});
   const id=session.open(root).id;
   const result=await session.ask(id,request('hello'));
   assert.equal(result.reset,true);assert.equal(result.ok,false);
@@ -85,8 +90,8 @@ test('malformed or mismatched child replies end the session without exposing raw
 });
 
 test('real Brain switches role instructions within the same session and retains the separate mood',async t=>{
-  const root=fixture(t),session=createBrainSession({timeoutMs:5000});
-  t.after(()=>session.reset());const id=session.open(root).id;
+  const {root,createSession}=fixture(t),session=createSession({timeoutMs:5000});
+  const id=session.open(root).id;
   await session.ask(id,request('mode-context marker'));
   for(const [mode,pattern] of Object.entries({friendly:/warm, casual, friend-like/,teacher:/patient teacher/,pa:/efficient personal assistant/,opponent:/friendly rival/})){
     const result=await session.ask(id,{...request('mode probe '+mode),mode});
@@ -96,7 +101,7 @@ test('real Brain switches role instructions within the same session and retains 
 });
 
 test('all five mood instructions switch independently of the original role in a real Brain worker',async t=>{
- const root=fixture(t),session=createBrainSession({timeoutMs:5000});t.after(()=>session.reset());
+ const {root,createSession}=fixture(t),session=createSession({timeoutMs:5000});
  const id=session.open(root).id;await session.ask(id,request('context anchor'));
  for(const [mood,label] of Object.entries({chill:'Chill',caring:'Caring',playful:'Playful',sleepy:'Sleepy',hyper:'Hyper'})){
    const result=await session.ask(id,{...request('mode probe '+mood),mood});
