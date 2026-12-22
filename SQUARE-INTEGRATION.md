@@ -103,3 +103,19 @@ public web build. Hardware-free tests validate geometry, permissions,
 cancellation and release; the real model, webcam, and native window still
 require physical-device QA. Dataset, classifier, live mood and mood-engine
 integration are distinct later Part 2 steps.
+
+### Part 2 Step 2 — FER2013 dataset audit
+The original `eyes/check_dataset.py` developer utility is upgraded against
+the existing Colab training notebook and exported label metadata. It
+validates the seven classes and 48×48 grayscale contract, measures class
+distribution, image readability and dimensions, and flags exact decoded
+image leakage across splits or conflicting labels. Full scan is the default;
+deterministic sampling is explicitly marked incomplete. Existing data is
+never changed. Preview grids are opt-in, stored under ignored `eyes/data/`,
+and never opened or uploaded automatically. Reports contain aggregate
+counts; local relative examples are optional. No dataset or new runtime
+dependency is added to Echo. See `eyes/README.md` for commands, exit codes,
+limitations and synthetic tests. A dedicated Windows/Ubuntu Eyes CI job
+checks the real OpenCV decoder against generated non-face images. Owner's
+actual dataset, near-duplicate and label/representativeness review, and
+classifier accuracy remain unverified.
