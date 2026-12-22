@@ -18,6 +18,7 @@ let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, s
 let cameraTimer, endTimer, readyTimer;
 let earsPending=false, earsIntent=0, wakePause=false;
 const FACE_CHECK_URL='square://app/eyes-check.html',FACE_CHECK_MS=30000;
+let smoothSession=null;
 let faceCheck=null,faceCheckPending=false,faceCheckIntent=0;
 let brainIntent=0, brainConsentPending=false,pdfIntent=0,pdfConsentPending=false;
 const brain=createBrainSession({onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('brain-reset',data);}});
@@ -152,7 +153,7 @@ function cancelFaceCheck(){
   faceCheckIntent++;
   if(faceCheck&&!faceCheck.isDestroyed())faceCheck.destroy();
 }
-async function startFaceCheck(event,args,expression=false){
+async function startFaceCheck(event,args,expression=false,smooth=null){
   const root=legacy.getRoot();
   if(expression&&(!root||!legacyPage(event)||event.senderFrame!==main.webContents.mainFrame))
     return {ok:false,text:'Use full desktop Echo and connect your trusted SQUARE folder in Tools.'};
@@ -161,9 +162,9 @@ async function startFaceCheck(event,args,expression=false){
   faceCheckPending=true;const intent=++faceCheckIntent;
   try{
     const decision=await dialog.showMessageBox(main,expression?{
-      type:'question',buttons:['Cancel','Start live expression'],defaultId:0,cancelId:0,
-      message:'Use the camera for a local expression estimate?',
-      detail:'Only include yourself. The connected SQUARE Python project will run its local ONNX model for up to 30 seconds including startup. No microphone, recording, upload, identity recognition or mood changes. The estimate may be wrong. Stop or close the window at any time.'
+      type:'question',buttons:['Cancel',smooth?'Start mood sample':'Start live expression'],defaultId:0,cancelId:0,
+      message:smooth?'Use the camera to adapt Echo once?':'Use the camera for a local expression estimate?',
+      detail:smooth?'Only include yourself. Local ONNX sampling stops after one stable cue or 30 seconds. It can change Echo to Chill, Caring or Playful. Only the selected mood may accompany future AI requests. No microphone, recording or upload of camera data. Estimates can be wrong. Close to cancel.':'Only include yourself. The connected SQUARE Python project will run its local ONNX model for up to 30 seconds including startup. No microphone, recording, upload, identity recognition or mood changes. The estimate may be wrong. Stop or close the window at any time.'
     }:{type:'question',buttons:['Cancel','Open camera check'],defaultId:0,cancelId:0,message:'Run a local webcam face check?',detail:'One camera-only preview for up to 30 seconds, including startup. Face boxes are estimated on this device. No recognition of identity, expression or mood, no microphone, no images or results saved or sent. Only include people who agree to be on camera. Closing the window stops the check. This does not enable wake-word camera sampling.'});
     if(decision.response!==1||intent!==faceCheckIntent||quitting||!legacyPage(event)||active||ears.state().busy)return {ok:false,text:'Camera check cancelled.'};
     if(expression){
@@ -172,7 +173,7 @@ async function startFaceCheck(event,args,expression=false){
     }else stopListener();
     const w=faceCheck=new BrowserWindow({parent:main,modal:true,width:expression?540:660,height:expression?370:610,minWidth:420,minHeight:expression?350:470,show:false,backgroundColor:'#071426',title:'SQUARE · Eyes',webPreferences:{...(expression?{preload:path.join(__dirname,'live-preload.cjs')}:{}),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
     const timer=setTimeout(()=>{if(faceCheck===w&&!w.isDestroyed())w.destroy();},FACE_CHECK_MS);
-    w.on('closed',()=>{clearTimeout(timer);if(expression)live.stop();if(faceCheck===w){faceCheck=null;if(!quitting)arm();}});
+    w.on('closed',()=>{clearTimeout(timer);if(expression)live.stop();if(smooth)smooth.finish(null);if(faceCheck===w){faceCheck=null;if(!quitting)arm();}});
     w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     w.webContents.on('will-navigate',e=>{e.preventDefault();if(expression&&!w.isDestroyed())w.destroy();});
     if(expression){
@@ -188,8 +189,14 @@ async function startFaceCheck(event,args,expression=false){
       w.once('show',()=>{
         const begin=()=>{
           if(!valid())return close();
-          const display=value=>{if(valid())w.webContents.send('live-label',value);};
-          if(!live.start(root,valid,display,()=>{if(!quitting)arm();}))display('unavailable');
+          const display=value=>{
+            if(!valid())return;
+            if(smooth&&['chill','caring','playful'].includes(value)){
+              smooth.finish(value);close();return;
+            }
+            w.webContents.send('live-label',value);
+          };
+          if(!live.start(root,valid,display,()=>{if(!quitting)arm();},!!smooth))display('unavailable');
         };
         if(w.isFocused())begin();else w.once('focus',begin);
       });
@@ -261,6 +268,22 @@ app.whenReady().then(()=>{
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('eyes-smooth',async(event,...args)=>{
+    if(args.length||!legacyPage(event)||smoothSession)return null;
+    let resolve;
+    const result=new Promise(done=>{resolve=done;});
+    const session=smoothSession={finish(value){
+      if(smoothSession!==session)return;
+      smoothSession=null;resolve(value);
+    }};
+    const opened=await startFaceCheck(event,[],true,session);
+    if(!opened.ok)session.finish(null);
+    return result;
+  });
+  ipcMain.handle('eyes-smooth-stop',(event,...args)=>{
+    if(args.length||!legacyPage(event)||!smoothSession)return false;
+    smoothSession.finish(null);cancelFaceCheck();return true;
+  });
   ipcMain.handle('eyes-live',(event,...args)=>startFaceCheck(event,args,true));
   ipcMain.handle('eyes-check',(event,...args)=>startFaceCheck(event,args));
   ipcMain.handle('eyes-sample',event=>{

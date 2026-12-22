@@ -5,7 +5,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const stop=()=>window.close();
   document.querySelector('#stop').onclick=stop;
   window.addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
-  const states={'no-face':'No face',multiple:'One person only',unsure:'Unsure'};
+  const states={sampling:'Gathering evidence…','no-face':'No face',multiple:'One person only',unsure:'Unsure'};
   ipcRenderer.on('live-label',(_,label)=>{
     const active=label!=='opening'&&label!=='unavailable';
     status.classList.toggle('live',active);

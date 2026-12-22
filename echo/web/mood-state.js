@@ -42,10 +42,14 @@
       }else note=event.cancelled===true?'Expression check cancelled. Mood unchanged.':'No usable expression cue. Mood unchanged.';
       emit();return true;
     }
+    function adapt(value){
+      if(source!=='eyes'||pending||!['chill','caring','playful'].includes(value))return false;
+      mood=value;note='Stable local cue applied.';emit();return true;
+    }
     function unavailable(message){
       if(source==='eyes'&&!pending){note=message;emit();}
     }
-    return {get,snapshot,subscribe,manual,setSource,tick,eyes,unavailable};
+    return {get,snapshot,subscribe,manual,setSource,tick,eyes,adapt,unavailable};
   }
   function current(state,world){
     return parse(state?.get?.())||parse(String(world||'').split(' · ')[0])||'chill';

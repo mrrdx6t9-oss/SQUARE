@@ -164,3 +164,19 @@ Pipe closure signals cancellation. The camera is released in finally, with
 watchdog termination for a blocked driver. A new session needs fresh consent.
 The existing Eyes CI workflow runs test_eyes_live.py with real OpenCV and
 the original ONNX model on synthetic inputs without opening a camera.
+
+## 2.5 · Local mood adapter
+
+The dedicated --smooth worker reuses MoodEngine settings and decision logic
+without starting its camera thread. Only the Step 4 worker owns capture.
+At the defaults it samples at most twice per second and averages the last
+six seconds of grouped probabilities. At least four samples, a unique
+leader at 0.5 or higher and a four-second hold are required. Happy and
+surprise map to Playful, neutral to Chill, the other four labels to Caring.
+Missing or multiple faces, unusable crops, unsure results or gaps over
+three intervals reset the evidence. Weak or tied averages break the hold.
+This intentionally tightens the original terminal behavior. Each new
+worker starts empty and exits after the first stable cue or the existing
+deadline. No scores leave Python. Native settings require the original
+group mappings, 1–4 Hz, 1–12 second windows and holds, 2–48 samples and
+a threshold of 0.5–1. Invalid limits fail before camera acquisition.

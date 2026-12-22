@@ -144,3 +144,10 @@ for this diagnostic. Echo displays transient labels, never scores or images.
 See eyes/README.md for protocol and echo/README.md for Windows verification.
 No change to the standalone developer tools, MediaPipe sampling, mood source,
 Brain, Vault or public web capabilities. Step 2.5 is deliberately separate.
+
+### Part 2 Step 5 — local mood adaptation
+
+Native Echo Chat → Source → Eyes → Adapt once. Each click requires separate
+consent. A bounded ONNX session applies one stable mood and closes. Manual,
+clock, quick MediaPipe samples and the read-only live expression check
+remain independent. No background tracking. See eyes/README.md for rules.

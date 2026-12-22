@@ -7,12 +7,12 @@ const labels=new Set(['angry','disgust','fear','happy','neutral','sad','surprise
 // One private pipe per modal. No frame, path, free text or identifier from a renderer.
 function createLive({launch=spawn,schedule=setTimeout,clear=clearTimeout}={}){
   let current=null;
-  function start(root,valid,display,released){
+  function start(root,valid,display,released,smooth=false){
     if(current||!valid())return false;
     const python=choosePython(root);
     let child;
     try{
-      child=launch(python.command,[...python.prefix,'-I','-B','-u',path.join(root,'eyes','live_expression.py')],
+      child=launch(python.command,[...python.prefix,'-I','-B','-u',path.join(root,'eyes','live_expression.py'),...(smooth?['--smooth']:[])],
         {cwd:root,shell:false,windowsHide:true,stdio:['pipe','pipe','ignore']});
     }catch{return false;}
     const state=current={child};
@@ -51,8 +51,10 @@ function createLive({launch=spawn,schedule=setTimeout,clear=clearTimeout}={}){
           if(closed||!valid())return end();
           child.stdin.write('G');
         }else{
-          if(!labels.has(value)||++count>120)return end(true);
+          const allowed=smooth?['no-face','multiple','unsure','sampling','chill','caring','playful'].includes(value):labels.has(value);
+          if(!allowed||++count>120)return end(true);
           display(value);
+          if(closed)return;
         }
         timeout(4000);
       }

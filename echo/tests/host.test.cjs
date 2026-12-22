@@ -121,6 +121,18 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     live.emit('blur');assert.ok(live.isDestroyed());assert.equal(stopCount,1);
     preview.display('happy');assert.equal(live.webContents.sent.length,1);
     assert.equal(main.webContents.sent.some(([name])=>name==='live-label'),false);
+    const adaptation=handlers['eyes-smooth'](echoEvt);
+    await new Promise(resolve=>setImmediate(resolve));
+    const sampling=windows.at(-1);
+    sampling.isVisible=sampling.isFocused=()=>sampling.showing;
+    sampling.webContents.getURL=()=>sampling.url;
+    sampling.emit('ready-to-show');sampling.emit('show');
+    preview.display('sampling');preview.display('playful');
+    assert.equal(await adaptation,'playful');assert.ok(sampling.isDestroyed());
+    assert.equal(await handlers['eyes-smooth'](overEvt),null);
+    const cancelledSmooth=handlers['eyes-smooth'](echoEvt);
+    assert.equal(handlers['eyes-smooth-stop'](echoEvt),true);
+    assert.equal(await cancelledSmooth,null);
     const consentRace=handlers['eyes-check'](echoEvt);main.webContents.emit('did-start-navigation');assert.equal((await consentRace).ok,false);
     // Host deadline destroys the diagnostic window even if the renderer stalls.
     const schedule=global.setTimeout;let deadline;

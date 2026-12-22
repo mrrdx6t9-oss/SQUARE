@@ -15,8 +15,19 @@ LABELS = frozenset(emotion.CLASSES) | {"unsure"}
 LIMIT = 30
 
 
-def estimate(frame, detect, classifier, crop=emotion.crop_face):
+def estimate(frame, detect, classifier, crop=emotion.crop_face, engine=None, clock=time.monotonic):
     boxes = detect(frame)
+    if engine is not None:
+        face = crop(frame, boxes[0]) if len(boxes) == 1 else None
+        result = classifier.predict(face) if face is not None else None
+        cue = engine.live_cue(result, clock())
+        if cue:
+            return cue
+        if not boxes:
+            return "no-face"
+        if len(boxes) > 1:
+            return "multiple"
+        return "unsure" if result is None or result["label"] == "unsure" else "sampling"
     if not boxes:
         return "no-face"
     if len(boxes) != 1:
@@ -28,7 +39,7 @@ def estimate(frame, detect, classifier, crop=emotion.crop_face):
     return label if label in LABELS else "unsure"
 
 
-def session(camera, detect, ready, authorize, emit, stop, deadline, clock=time.monotonic):
+def session(camera, detect, ready, authorize, emit, stop, deadline, clock=time.monotonic, engine=None):
     classifier = ready()  # Includes an actual forward pass before any camera access.
     if stop.is_set() or clock() >= deadline or not authorize():
         return
@@ -42,18 +53,22 @@ def session(camera, detect, ready, authorize, emit, stop, deadline, clock=time.m
         for _ in range(120):
             if stop.is_set() or clock() >= deadline:
                 return
+            before = clock()
             ok, frame = cap.read()
             if not ok or frame is None:
                 emit("unavailable")
                 return
             if stop.is_set() or clock() >= deadline:
                 return
-            label = estimate(frame, detect, classifier)
+            label = estimate(frame, detect, classifier, engine=engine, clock=clock)
             del frame
             if stop.is_set() or clock() >= deadline:
                 return
             emit(label)
-            if stop.wait(.25):
+            if engine and label in ("playful", "chill", "caring"):
+                return
+            delay = max(.1, engine.interval - (clock() - before)) if engine else .25
+            if stop.wait(delay):
                 return
     finally:
         cap.release()
@@ -91,8 +106,12 @@ def main():
     timer.start()
     try:
         from eyes.face_detect import open_camera, detect_faces
+        engine = None
+        if sys.argv[1:] == ["--smooth"]:
+            from eyes.mood_engine import MoodEngine
+            engine = MoodEngine(native=True)
         session(open_camera, detect_faces, emotion.ensure_ready, authorize,
-                emit, stop, deadline)
+                emit, stop, deadline, engine=engine)
     except (Exception, SystemExit):
         emit("unavailable")
 
