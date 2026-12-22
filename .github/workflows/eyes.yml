@@ -1,0 +1,35 @@
+name: SQUARE Eyes dataset checks
+on:
+  pull_request:
+    paths:
+      - 'eyes/**'
+      - 'tests/test_eyes_dataset.py'
+      - 'requirements.txt'
+      - '.github/workflows/eyes.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'eyes/**'
+      - 'tests/test_eyes_dataset.py'
+      - 'requirements.txt'
+      - '.github/workflows/eyes.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the original pinned Eyes dependencies
+        run: python -c "from pathlib import Path; import subprocess,sys; pins=[line.strip() for line in Path('requirements.txt').read_text().splitlines() if line.startswith(('opencv-python==','numpy=='))]; assert len(pins)==2; subprocess.check_call([sys.executable,'-m','pip','install',*pins])"
+      - name: Require real OpenCV decoder (not a skipped integration test)
+        run: python -c "import cv2,numpy; print(cv2.__version__, numpy.__version__)"
+      - name: Dataset audit tests with synthetic fixtures
+        run: python -m unittest discover -s tests -p test_eyes_dataset.py -v
