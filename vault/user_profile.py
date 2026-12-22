@@ -24,7 +24,7 @@ def load(email):
     """Returns (profile, note). profile is None if there isn't one. note is '' or 'damaged'."""
     p = _path_for(email)
     if not p.exists():
-        return None, ""
+        return None, "damaged" if p.with_suffix(".bad").exists() else ""
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(data, dict):

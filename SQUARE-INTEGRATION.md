@@ -161,3 +161,11 @@ Choose **Google sign-in · Vault** and confirm. Echo reports only whether it lau
 The original google_token.json and user.json in %LOCALAPPDATA%/SQUARE are sensitive local files outside passkey protection. Local logout clears the cache without revoking the Google grant. The browser and Supabase sessions are independent. No terminal data, account identity or Google credentials are returned by the launcher.
 
 Windows manual checks with a test account should cover cancelling the native prompt, cancelling Google consent, first login, reopening a protected profile, refusing unlock, local logout and relaunch. Confirm the overlay and web app cannot launch sign-in.
+
+### Part 3.2 — Vault profile setup
+
+After Google sign-in, use **Set up Vault profile** in full Windows Echo Tools to resume or edit setup. The terminal also supports /setup. Close other private terminals first. The original onboarding prompts choose Echo Boy or Girl, local voice playback, a preferred name and optional passkey protection. These are local Vault preferences. They do not update the web account or switch an already open Echo window.
+
+A protected profile requires unlock and confirmation before editing. Turning protection off requires a separate confirmation. Cancelling or failing passkey creation discards pending edits. The account must still match at save time. Profiles with linked memory keep the original setup restriction. Restore a damaged profile from a trusted backup before editing.
+
+For manual Windows QA use a test account. Cancel mid-setup, resume, preview both voices, save, restart and check /profile. Check refused unlock and declined protection removal preserve the profile. Verify that private details never appear in the Tools panel.
