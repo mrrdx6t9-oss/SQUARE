@@ -7,10 +7,13 @@ from llm import (get_reply, set_mode, get_mode, set_mood, get_mood,
                  set_user_name, clear_conversation, export_history, import_history)
 from teacher_prompts import PROMPTS
 
-# lets the brain find the eyes and vault folders
+# lets the brain find the eyes, vault and skills folders
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.append(str(ROOT / "eyes"))
 sys.path.append(str(ROOT / "vault"))
+
+from skills import build_registry, handle_skill_command
 
 try:
     import google_login as gl
@@ -42,9 +45,11 @@ HELP = (
     "Lock:  /lock   /autolock <minutes | off>   /passkey change\n"
     "Memory: /memory on | off | status | view | forget\n"
     "Safety: /recovery   /recovery new   /forget everything\n"
+    "Skills: /skills   /skill <name> [arguments]\n"
     "Type quit to exit."
 )
 
+skill_registry = build_registry()
 engine = None
 session = {"user": None, "profile": None}
 unsynced = 0  # replies saved locally since the last upload to Drive
@@ -935,7 +940,13 @@ try:
 
         if user_text.startswith("/"):
             cmd, _, arg = user_text[1:].partition(" ")
-            cmd, arg = cmd.lower(), arg.strip().lower()
+            raw_arg = arg.strip()
+            cmd, arg = cmd.lower(), raw_arg.lower()
+
+            skill_reply = handle_skill_command(skill_registry, cmd, raw_arg)
+            if skill_reply is not None:
+                print(skill_reply + "\n")
+                continue
 
             if cmd == "mood":
                 if arg == "face":
