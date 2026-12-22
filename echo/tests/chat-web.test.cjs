@@ -6,7 +6,7 @@ class El{
  setAttribute(k,v){this[k]=v;} addEventListener(k,fn){(this.listeners[k]??=[]).push(fn);} append(...els){this.children.push(...els);} replaceChildren(){this.children=[];} focus(){} showModal(){this.open=true;} show(){this.open=true;} close(){this.open=false;for(const fn of this.listeners.close||[])fn();} click(){this.onclick?.();}
 }
 const flush=()=>new Promise(r=>setImmediate(r));
-async function setup(data,user='owner-one'){
+async function setup(data,user='owner-one',guest=false){
  const map=new Map(),get=id=>{if(!map.has(id))map.set(id,new El());return map.get(id);};
  get('workspacePanel').hidden=true;
  const localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)},requests=[];
@@ -14,8 +14,8 @@ async function setup(data,user='owner-one'){
  const sb={auth:{getSession:async()=>({data:{session:{user:{id:account},access_token:'fixture'}}}),onAuthStateChange:fn=>listener=fn}};
  const win={EchoChatHistory:history,addEventListener(){},confirm:()=>true,matchMedia:()=>({matches:true}),supabase:{createClient:()=>sb},SQUARE_CONFIG:{url:'fake',key:'fake'}};
  const document={hidden:false,body:{classList:{contains:()=>true}},documentElement:{dataset:{}},getElementById:get,createElement:()=>new El(),querySelectorAll:()=>[],addEventListener(){},head:{append:s=>s.onload()}};
- const fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return {headers:{get:()=> 'application/json'},json:async()=>({ok:true,text:'A genuine reply'})};};
- vm.runInNewContext(code,{window:win,document,location:{protocol:'https:',search:'?echo=boy'},URLSearchParams,localStorage,sessionStorage:{getItem:()=>null},crypto:{randomUUID},AbortController,fetch,setTimeout:fn=>fn()});
+ const fetch=async(url,options)=>{requests.push({...JSON.parse(options.body),endpoint:url});return {headers:{get:()=> 'application/json'},json:async()=>({ok:true,text:'A genuine reply',remaining:3})};};
+ vm.runInNewContext(code,{window:win,document,location:{protocol:'https:',search:'?echo=boy'},URLSearchParams,localStorage,sessionStorage:{getItem:()=>guest?'1':null},crypto:{randomUUID},AbortController,fetch,setTimeout:fn=>fn()});
  win.EchoChatWorkspace.attachHistory(get('history'),get('newchat'),get('note'));win.EchoChatWorkspace.open();await flush();await flush();
  async function send(text){get('chatInput').value=text;get('chatForm').onsubmit({preventDefault(){}});await flush();await flush();}
  return {get,requests,send,win,changeUser(id){account=id;listener('SIGNED_IN',{user:{id}});}};
@@ -44,4 +44,18 @@ test('text attachment is only sent on submit and persisted with the completed ch
  const saved=history.load({getItem:k=>data.get(k)},history.key('owner-one','boy'));
  assert.equal(saved[0].turns[0].attachment.name,'notes.txt');
  a.get('chatClear').onclick();assert.equal(a.get('history').children.length,0);
+});
+
+
+test('guest uses the restricted endpoint, cannot attach, and does not save chat',async()=>{
+ const data=new Map(),a=await setup(data,'owner-one',true);
+ assert.equal(a.get('chatInput').disabled,false);
+ assert.equal(a.get('chatInput').maxLength,800);
+ assert.equal(a.get('chatFileButton').disabled,true);
+ await a.send('Hello as guest');
+ assert.equal(a.requests[0].endpoint,'/api/guest-chat');assert.equal(data.size,0);
+ assert.match(a.get('chatStatus').textContent,/3 messages remaining/);
+ await a.send('Follow-up');assert.equal(a.requests[1].history[0].prompt,'Hello as guest');assert.equal(data.size,0);
+ a.get('echoChat').close();a.win.EchoChatWorkspace.open();await a.send('Fresh guest chat');
+ assert.equal(a.requests[2].history.length,0);
 });

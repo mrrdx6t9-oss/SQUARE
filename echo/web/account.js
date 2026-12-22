@@ -4,14 +4,14 @@
   const config=window.SQUARE_CONFIG;
   const sb=window.supabase&&config?window.supabase.createClient(config.url,config.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:location.protocol==='https:'}}):null;
   let signup=true,user=null,guest=sessionStorage.getItem("square-guest")==="1",busy=false,companion=localStorage.getItem('square-companion')==='girl'?'girl':'boy';
-  let signedVersion=0;
+  let signedVersion=0,initialSession=Promise.resolve();
   const status=msg=>$('authStatus').textContent=msg;
   const reveal=()=>{
-    $('hero').textContent='Choose your Echo';$('intro').textContent='Hear each voice, then pick a companion.';
+    $('hero').textContent='Meet your Echo.';$('intro').textContent='Choose a companion, then start chatting.';
     $('choices').hidden=false;$('desktopPanel').hidden=!desktop;
   };
   function hide(){
-    $('hero').textContent='Welcome to SQUARE';$('intro').textContent='Your companion, your world.';$('choices').hidden=true;$('desktopPanel').hidden=true;
+    $('hero').textContent='Meet your Echo.';$('intro').textContent='Choose a companion, then start chatting.';$('choices').hidden=false;$('desktopPanel').hidden=!desktop;
   }
   function displayHost(state){
     if(!state)return;
@@ -25,8 +25,8 @@
   }
   async function enterSession(session){
     const version=++signedVersion;
-    user=session?.user||null;$('accountSigned').hidden=!user;$('authForm').hidden=!!user;$('authToggle').hidden=!!user;$('guestMode').hidden=!!user;
-    if(!user){if(!guest)hide();return;}
+    user=session?.user||null;$('accountSigned').hidden=!user;$('authForm').hidden=!!user;$('authToggle').hidden=!!user;$('accountOpen').textContent=user?'Account':'Sign up';$('guestMode').textContent=user?'Continue to Echo →':'Chat with Echo →';$('guestNote').textContent=user?'Choose an Echo or continue with your saved preference.':'No account needed · Guest quota applies.';
+    if(!user){hide();return;}
     guest=false;sessionStorage.removeItem('square-guest');$('accountTitle').textContent='Your account';$('signedIn').textContent=user.email||'Signed in';$('password').value='';
     reveal();
     const {data,error}=await sb.from('echo_preferences').select('companion').eq('user_id',user.id).maybeSingle();
@@ -36,8 +36,28 @@
     else status('Choose Echo to complete setup.');
     if(desktop)displayHost(await desktop.configure({companion}));
   }
+  $('accountOpen').onclick=()=>{if(!user)setMode(true);$('account').showModal();if(!user)$('email').focus();};
+  $('accountClose').onclick=()=>$('account').close();
   $('authToggle').onclick=()=>{setMode(!signup);status('');};
-  $('guestMode').onclick=()=>{guest=true;sessionStorage.setItem('square-guest','1');status('Guest mode · preference stays on this device.');reveal();if(desktop)desktop.configure({companion}).then(displayHost);};
+  async function enterEcho(chosen){
+    if(busy)return;busy=true;$('guestMode').disabled=true;
+    try{
+      await initialSession;
+      companion=chosen||companion;
+      if(user){
+        const {error}=await sb.from('echo_preferences').upsert({user_id:user.id,companion,updated_at:new Date().toISOString()});
+        if(error){status('Could not save preference: '+error.message);$('account').showModal();return;}
+        sessionStorage.removeItem('square-guest');
+      }else{guest=true;sessionStorage.setItem('square-guest','1');}
+      localStorage.setItem('square-companion',companion);
+      if(desktop)await desktop.configure({companion});
+      const target=new URL('echo.html?echo='+companion,location.href);
+      if(!desktop)target.searchParams.set('access','1');
+      location.assign(target.href);
+    }catch{status('Could not open Echo. Try again.');$('account').showModal();}
+    finally{busy=false;$('guestMode').disabled=false;}
+  }
+  $('guestMode').onclick=()=>enterEcho();
   $('authForm').onsubmit=async event=>{
     event.preventDefault();if(busy)return;
     if(!sb){status('Account service unavailable. Guest mode is available.');return;}
@@ -46,32 +66,22 @@
       const email=$('email').value.trim(),password=$('password').value;
       const {data,error}=signup?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
       if(error)throw error;
-      if(data.session){await enterSession(data.session);}
+      if(data.session){await enterSession(data.session);$('account').close();}
       else{setMode(false);status('Check your email and confirm the account, then return here and sign in.');}
     }catch(e){status(e.message||'Account request failed.');}
     finally{busy=false;$('authSubmit').disabled=false;$('password').value='';}
   };
   $('logout').onclick=async()=>{
     if(!sb)return;const {error}=await sb.auth.signOut();if(error){status(error.message);return;}
-    guest=false;sessionStorage.removeItem('square-guest');user=null;++signedVersion;hide();$('accountSigned').hidden=true;$('authForm').hidden=false;$('authToggle').hidden=false;$('guestMode').hidden=false;setMode(false);status('Signed out.');
+    guest=false;sessionStorage.removeItem('square-guest');user=null;++signedVersion;hide();$('accountSigned').hidden=true;$('authForm').hidden=false;$('authToggle').hidden=false;$('guestMode').hidden=false;$('accountOpen').textContent='Sign up';$('guestMode').textContent='Chat with Echo →';$('guestNote').textContent='No account needed · Guest quota applies.';setMode(false);status('Signed out.');
     if(desktop)displayHost(await desktop.configure({enabled:false,camera:false}));
   };
-  document.querySelectorAll('#choices a').forEach((link,i)=>link.onclick=async e=>{
-    e.preventDefault();if(busy)return;busy=true;
-    try{
-      companion=i?'girl':'boy';
-      if(user){const {error}=await sb.from('echo_preferences').upsert({user_id:user.id,companion,updated_at:new Date().toISOString()});if(error){status('Could not save preference: '+error.message);return;}}
-      localStorage.setItem('square-companion',companion);
-      if(desktop)await desktop.configure({companion});
-      const target=new URL(link.href);
-      if(!desktop)target.searchParams.set('access','1');
-      location.assign(target.href);
-    }finally{busy=false;}
-  });
+  document.querySelectorAll('#choices a').forEach((link,i)=>link.onclick=e=>{e.preventDefault();enterEcho(i?'girl':'boy');});
   if(desktop){
     for(const [id,key] of [['listen','enabled'],['cameraConsent','camera'],['voiceConsent','voice']])$(id).onchange=async()=>displayHost(await desktop.configure({[key]:$(id).checked}));
     $('testEcho').onclick=async()=>{displayHost(await desktop.configure({companion,camera:$('cameraConsent').checked,voice:$('voiceConsent').checked}));await desktop.test();};
   }
-  if(guest)reveal();
-  if(sb){sb.auth.getSession().then(({data,error})=>{if(error)status('Session unavailable. Sign in or explore as guest.');else if(data.session)enterSession(data.session);});sb.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'||event==='SIGNED_IN'||event==='SIGNED_OUT')setTimeout(()=>{if(event==='SIGNED_OUT'&&!user)return;enterSession(session);},0);});}
+  reveal();
+  if(sb){initialSession=sb.auth.getSession().then(({data,error})=>{if(error)status('Session unavailable. Sign in or explore as guest.');else if(data.session)return enterSession(data.session);}).catch(()=>status('Session unavailable. Guest mode is available.'));sb.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'||event==='SIGNED_IN'||event==='SIGNED_OUT')setTimeout(()=>{if(event==='SIGNED_OUT'&&!user)return;enterSession(session);},0);});}
 })();
+

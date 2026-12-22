@@ -59,7 +59,7 @@ body.dashboard:not(.opening) #hit{z-index:1}
   body.dashboard:not(.opening) #echoChat{inset:12px 12px 12px 282px;width:auto;height:auto;z-index:4;background:#0b1e32e8;box-shadow:0 12px 36px #0004}
   body.dashboard:not(.opening):has(#squareSidebar.collapsed) #echoChat{left:86px}
   body.dashboard:not(.opening) #echoChat .chatLog{padding-inline:clamp(20px,5vw,86px)}
-  body.dashboard:not(.opening) #echoChat .chatComposer{margin-inline:clamp(20px,5vw,86px)}
+  body.dashboard:not(.opening) #echoChat .chatComposer{margin-inline:auto}
 }
 
 /* A separate translucent conversation workspace and compact saved-chat rail. */
@@ -78,3 +78,9 @@ body.dashboard #echoChat .chatLog{scrollbar-width:none}
 body.dashboard #echoChat .chatLog::-webkit-scrollbar{display:none}
 #chatHistoryToggle{display:none}
 @media(max-width:650px){#chatHistoryToggle{display:inline-flex}}
+
+
+/* Mirror-glass: brighter edges and a transparent surface, not a dark opaque panel. */
+#squareSidebar{background:linear-gradient(145deg,#e4f7ff1c,#80bad711 60%,#f5faff16);border-color:#f0fbff45;box-shadow:inset 0 1px 1px #ffffff50,0 12px 36px #0004;backdrop-filter:blur(25px) saturate(1.3)}
+body.dashboard #echoChat{background:linear-gradient(145deg,#102a4162,#10233a60);border-color:#e9faff40;box-shadow:inset 0 1px 1px #ffffff40,0 12px 36px #0004;backdrop-filter:blur(18px) saturate(1.2)}
+body.dashboard #echoChat::before{background-image:linear-gradient(155deg,#07172922,#0a203216 55%,#05152630);opacity:.7}

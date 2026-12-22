@@ -12,27 +12,28 @@
   const modeName=id=>window.EchoModes?.definitions[id]?.label||id;
   const moodName=id=>window.EchoMoods?.labels[id]||id;
   let sb=null,account=null,ready=false,initialized=false,session=null,turns=[],epoch=0,starting=false,busy=false,controller=null;
-  let conversations=[],activeId=null,historyList=null,newChatButton=null,historyNote=null,attachment=null,fileEpoch=0,readingFile=false;
+  let conversations=[],activeId=null,historyList=null,newChatButton=null,historyNote=null,attachment=null,fileEpoch=0,readingFile=false,guestMode=false,guestRemaining=null;
   $('brainControls').hidden=false;
   $('chatAvatar').src=avatar;$('chatName').textContent=name;
   const canSave=()=>web&&!!account&&!!H;
+  const canChat=()=>!!brain||!!account||guestMode;
   function setStatus(text,error=false){status.textContent=text;status.classList.toggle('error',error);}
-  const idleStatus=()=>brain?'Groq AI · start a private session':account?'Groq AI · chat history on this browser':'Sign in to use Groq AI on the web.';
-  const activeStatus=()=>brain?'Groq AI · memory only':'Groq AI · saved chats on this browser';
+  const idleStatus=()=>brain?'Groq AI · start a private session':account?'Groq AI · chat history on this browser':guestMode?'Guest AI · 4 messages per network daily · 30 seconds between messages':'Sign in or enter as guest.';
+  const activeStatus=()=>brain?'Groq AI · memory only':guestMode?'Guest AI · temporary chat'+(guestRemaining===null?'':' · '+guestRemaining+' messages remaining today'):'Groq AI · saved chats on this browser';
   const updateTheme=()=>{$('chatWorld').textContent=document.documentElement.dataset.chatWorld||'Chill';};
   window.addEventListener('square-chat-theme',updateTheme);updateTheme();
   window.EchoModeState?.subscribe((id,definition)=>{const buttons=[...document.querySelectorAll('[data-chat-prompt]')];definition.suggestions.forEach(([prompt,label],i)=>{if(buttons[i]){buttons[i].dataset.chatPrompt=prompt;buttons[i].textContent=label;}});});
   function controls(){
-    const blocked=!ready||starting||busy||readingFile||(!brain&&!account);
-    input.disabled=blocked;send.disabled=blocked||!input.value.trim();
+    const blocked=!ready||starting||busy||readingFile||!canChat();
+    input.disabled=blocked;input.maxLength=guestMode?800:2000;send.disabled=blocked||!input.value.trim();
     clear.disabled=!ready||busy||starting||!turns.length;
     clear.textContent=web?'Delete chat':'Clear';clear.title=web?'Delete current conversation':'Clear private session';
     document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.disabled=blocked);
     brainToggle.disabled=blocked;brainToggle.textContent=session?'End AI session':'Start AI chat';
     brainToggle.setAttribute('aria-pressed',String(!!session));brainCancel.hidden=!starting&&!busy;
-    brainNotice.textContent=brain?(session?'Groq · memory only · recent conversation':'Groq · explicit consent'):(session?'Groq · recent saved context':'Groq · consent before sending');
-    if(newChatButton)newChatButton.disabled=!ready||(!brain&&!account);
-    if(fileButton){fileButton.disabled=blocked||!web||!H;fileButton.title=web?'Attach a text-based file':'File attachments are available in the web chat';}
+    brainNotice.textContent=brain?(session?'Groq · memory only · recent conversation':'Groq · explicit consent'):guestMode?'Guest · temporary conversation · strict daily quota':(session?'Groq · recent saved context':'Groq · consent before sending');
+    if(newChatButton)newChatButton.disabled=!ready||!canChat();
+    if(fileButton){fileButton.disabled=blocked||!canSave();fileButton.title=guestMode?'Sign in to attach files':web?'Attach a text-based file':'File attachments are available in the web chat';}
     if(fileRemove)fileRemove.disabled=busy||starting;
   }
   function element(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el;}
@@ -46,7 +47,7 @@
   function renderHistory(){
     if(!historyList)return;
     historyList.replaceChildren();
-    if(historyNote)historyNote.textContent=!ready?'Loading chats…':!web?'Desktop sessions are private and temporary.':!account?'Sign in to save conversations.':conversations.length?'Saved on this browser.':'No saved conversations.';
+    if(historyNote)historyNote.textContent=!ready?'Loading chats…':!web?'Desktop sessions are private and temporary.':guestMode?'Guest chats are temporary. Sign in to save conversations.':!account?'Sign in to save conversations.':conversations.length?'Saved on this browser.':'No saved conversations.';
     for(const c of conversations){
       const b=element('button','historyItem',c.title);b.type='button';b.title=c.title;
       b.setAttribute('aria-current',String(c.id===activeId));b.onclick=()=>switchConversation(c.id);historyList.append(b);
@@ -54,7 +55,7 @@
   }
   function render(pending=null,pendingFile=null){
     log.replaceChildren();
-    if(!turns.length&&!pending&&ready){const w=element('div','chatGreeting'),img=element('img');img.src=avatar;img.alt='';w.append(img,element('h3','',name),element('p','',!brain&&!account?'Sign in to use AI chat. You can still explore Echo’s world as a guest.':brain?'Ask Echo anything. This desktop conversation stays in memory until you close it.':'What would you like to talk about? Your conversations are saved on this browser.'));log.append(w);}
+    if(!turns.length&&!pending&&ready){const w=element('div','chatGreeting'),img=element('img');img.src=avatar;img.alt='';w.append(img,element('h3','',name),element('p','',guestMode?'Try Echo with a limited number of messages. Guest chats are not saved.':!canChat()?'Sign in or enter as guest.':brain?'Ask Echo anything. This desktop conversation stays in memory until you close it.':'What would you like to talk about? Your conversations are saved on this browser.'));log.append(w);}
     for(const t of turns){log.append(element('div','chatTime',new Date(t.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+modeName(t.mode)+' · '+moodName(t.mood)));bubble(t.prompt,'user',t.attachment);bubble(t.reply,'echo');}
     if(pending)bubble(pending,'user',pendingFile);controls();renderHistory();renderFile();log.scrollTop=log.scrollHeight;
   }
@@ -67,7 +68,7 @@
   }
   function endBrain(message=null,notify=true){
     if(!session&&!starting&&!busy)return;
-    const previous=session;epoch++;session=null;starting=false;busy=false;controller?.abort();controller=null;if(!web)turns=[];typing.hidden=true;input.value='';input.style.height='';removeFile();
+    const previous=session;epoch++;session=null;starting=false;busy=false;controller?.abort();controller=null;if(!web||guestMode)turns=[];typing.hidden=true;input.value='';input.style.height='';removeFile();
     if(brain&&notify)Promise.resolve(brain.end(previous)).catch(()=>{});
     setStatus(message||idleStatus(),!!message);render();
   }
@@ -87,7 +88,7 @@
   function newConversation(){switchConversation(null);}
   function deleteConversation(){
     if(!turns.length||busy||starting)return;
-    if(!web){if(session&&window.confirm('End and clear this AI conversation?'))endBrain();return;}
+    if(!web||guestMode){if(session&&window.confirm('End and clear this AI conversation?'))endBrain();return;}
     if(!window.confirm('Delete this conversation from this browser?'))return;
     const id=activeId;endBrain();conversations=conversations.filter(c=>c.id!==id);activeId=null;turns=[];
     let saved;try{if(canSave())saved=H.save(localStorage,H.key(account,companion),conversations);}catch{}
@@ -98,7 +99,7 @@
   function setAccount(user){
     const next=user?.id||null;if(ready&&next===account)return;
     endBrain();removeFile();turns=[];conversations=[];activeId=null;input.value='';
-    window.closePDFTeacher?.();account=next;ready=true;
+    window.closePDFTeacher?.();account=next;if(next)guestMode=false;ready=true;
     if(canSave()){try{conversations=H.load(localStorage,H.key(account,companion));}catch{}}
     if(conversations.length){activeId=conversations[0].id;turns=[...conversations[0].turns];}
     setStatus(idleStatus());render();
@@ -106,7 +107,7 @@
   async function init(){
     if(initialized)return;initialized=true;render();
     try{
-      if(hasGuestFlag()){setAccount(null);return;}
+      if(hasGuestFlag()){guestMode=web;setAccount(null);return;}
       await addScript('config.js');await addScript('vendor/supabase.js');
       const c=window.SQUARE_CONFIG;sb=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
       sb.auth.onAuthStateChange((event,s)=>{if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(event))setTimeout(()=>setAccount(s?.user),0);});
@@ -114,13 +115,13 @@
     }catch{setAccount(null);if(!brain)setStatus('Account unavailable. Sign in and try again.',true);}
   }
   async function startBrain(){
-    if(!ready||busy||starting||session||(!brain&&!account))return false;
+    if(!ready||busy||starting||session||!canChat())return false;
     const token=++epoch;starting=true;setStatus('Waiting for AI consent…');controls();
     try{
       let result;
       if(brain)result=await brain.start();
       else {
-        if(!window.confirm('Send your message, recent saved turns, selected mode and mood, and any attached text to Groq? Completed chats and attached text excerpts are saved locally in this browser under this SQUARE account. No camera images or microphone recordings are sent to Groq.')){setStatus('AI session not started.');return false;}
+        if(!window.confirm(guestMode?'Send your message and recent temporary context to Groq? Guest chats are not saved, and strict daily limits apply. No camera images or microphone recordings are sent.':'Send your message, recent saved turns, selected mode and mood, and any attached text to Groq? Completed chats and attached text excerpts are saved locally in this browser under this SQUARE account. No camera images or microphone recordings are sent to Groq.')){setStatus('AI session not started.');return false;}
         result={ok:true,id:'web-session'};
       }
       if(token!==epoch||!panel.open||$('chatConversation').hidden){if(brain&&result?.ok)await brain.end(result.id);return false;}
@@ -131,6 +132,17 @@
   }
   async function askWeb(request){
     const signal=controller.signal;
+    if(guestMode){
+      let total=0;const history=[];
+      for(const t of turns.slice(-3).reverse()){
+        const row={prompt:t.prompt.slice(0,800),reply:t.reply.slice(0,1600)};
+        if(total+row.prompt.length+row.reply.length>2400)break;
+        history.unshift(row);total+=row.prompt.length+row.reply.length;
+      }
+      const result=await fetch('/api/guest-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...request,history}),signal});
+      if(!result.headers.get('content-type')?.includes('application/json'))return {ok:false,text:'Guest AI is not available here yet.'};
+      return await result.json();
+    }
     const {data,error}=await sb.auth.getSession();
     const access=data?.session?.access_token;
     if(error||!access||data.session.user.id!==account)return {ok:false,text:'Sign in again to use Groq.'};
@@ -140,9 +152,9 @@
     return await result.json();
   }
   async function submit(prompt){
-    prompt=String(prompt).trim().slice(0,2000);
-    if(!prompt||!ready||busy||starting||readingFile||(!brain&&!account))return;
-    const file=web?attachment:null;
+    prompt=String(prompt).trim().slice(0,guestMode?800:2000);
+    if(!prompt||!ready||busy||starting||readingFile||!canChat())return;
+    const file=canSave()?attachment:null;
     if(!session&&!(await startBrain())){input.value=prompt;controls();return;}
     const id=session,token=epoch,request={text:prompt,mode:mode(),mood:mood()};
     if(file)request.attachment=file;
@@ -152,6 +164,7 @@
     try{
       const result=brain?await brain.ask(id,request):await askWeb(request);
       if(token!==epoch||id!==session)return;
+      if(guestMode&&Number.isInteger(result?.remaining))guestRemaining=result.remaining;
       if(result?.reset){endBrain(result.text||'AI session ended.',false);input.value=prompt;return;}
       if(!result?.ok||typeof result.text!=='string'||!result.text.trim()){input.value=prompt;setStatus(result?.text||'AI could not answer. Try again.',true);return;}
       const turn={prompt,reply:result.text,mode:request.mode,mood:request.mood,created_at:new Date().toISOString()};if(file)turn.attachment=file;
@@ -178,13 +191,13 @@
     };
   }
   brainToggle.onclick=()=>session?endBrain():startBrain();
-  brainCancel.onclick=()=>endBrain(web?'AI request cancelled. Saved chats kept.':'AI session cancelled; local AI context cleared.');
+  brainCancel.onclick=()=>endBrain(canSave()?'AI request cancelled. Saved chats kept.':'AI session cancelled; temporary context cleared.');
   brain?.onReset(data=>{if(session&&data?.id===session)endBrain(data.message||'AI session ended.',false);});
   $('workspaceToggle').addEventListener('click',()=>{endBrain();removeFile();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)endBrain();});
   toggle.onclick=openPanel;
   $('chatClose').onclick=()=>panel.close();panel.addEventListener('close',()=>{endBrain();removeFile();if(document.getElementById('sideChat'))$('sideChat').focus();else toggle.focus();});
-  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,180)+'px';controls();});
+  input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.max(42,Math.min(input.scrollHeight,112))+'px';controls();});
   input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit(input.value);}});
   $('chatForm').onsubmit=e=>{e.preventDefault();submit(input.value);};
   document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.onclick=()=>submit(b.dataset.chatPrompt));
@@ -192,3 +205,4 @@
   window.EchoChatWorkspace={open:ensureChat,newConversation,attachHistory(list,button,note){historyList=list;newChatButton=button;historyNote=note;button.onclick=newConversation;renderHistory();controls();}};
   controls();
 })();
+

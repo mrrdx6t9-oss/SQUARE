@@ -57,10 +57,10 @@ test('signed-in AI never writes to Supabase and account changes clear the native
   assert.equal(h.get('brainToggle').textContent,'Start AI chat');
   await h.send('new account AI message');assert.equal(h.cloud.length,0);
 });
-test('web guest cannot use Groq or native bridge',async()=>{
+test('web guest does not use the native bridge or persist a conversation',async()=>{
   const h=await setup('https:');
-  assert.equal(h.get('brainControls').hidden,false);assert.equal(h.get('brainToggle').disabled,true);
-  await h.send('hello');assert.equal(h.asks.length,0);assert.equal(h.writes.length,0);
+  assert.equal(h.get('brainControls').hidden,false);assert.equal(h.get('brainToggle').disabled,false);
+  assert.equal(h.get('chatFileButton').disabled,true);assert.equal(h.asks.length,0);assert.equal(h.writes.length,0);
 });
 test('native consent decline preserves draft and sends no canned reply',async()=>{
   const h=await setup();h.deny();await h.get('brainToggle').onclick();
@@ -101,3 +101,4 @@ test('Eyes and manual mood changes affect only future AI turns and keep the role
  assert.ok(h.get('chatLog').children.some(e=>e.textContent.endsWith(' · Teacher · Playful')));
  assert.equal(h.ends.length,0);assert.equal(h.writes.length,0);assert.equal(h.cloud.length,0);
 });
+
