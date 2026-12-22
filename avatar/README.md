@@ -49,3 +49,11 @@ The welcome screen uses device time. From 05:00 to 11:59 Echo wakes, stretches b
 Open Themes to put Echo to sleep or wake Echo. Tap a sleeping Echo to wake it. Tapping an awake Echo interrupts the gesture and cycles expressions. A manual choice lasts until the next sleep or wake boundary or re-entry through Home. Reduced motion starts paused with static poses. The five worlds and embedded Float view keep their existing behavior.
 
 Run `node tests/echo_routine.cjs` for clock and interruption tests. The Playwright smoke test accepts an optional CHROMIUM_PATH override.
+
+## 5.4 Float positioning
+
+Choose Enter SQUARE → Float, or load the companion view directly. Drag Echo with a mouse, pen or touch. A tap still changes the expression. Releasing near an edge docks to it. Hold Alt during release for precise mouse placement. Dock lets you choose an edge or return to center. Arrow keys move a focused Echo by eight pixels and Shift + arrow docks it.
+
+Pin locks movement and saves the relative position in this browser when local storage is available. Unpin unlocks the character and removes the saved position. With storage blocked, the pin lasts in the current page. The full page and embedded companion use separate positions. The controls retain a strip at the top. Echo stays within its page or iframe when the viewport changes. The host controls the iframe itself.
+
+Run `node tests/echo_float.cjs` for offline placement and interaction tests. The Playwright smoke test covers pointer dragging in a browser.
