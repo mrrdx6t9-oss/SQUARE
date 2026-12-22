@@ -28,6 +28,7 @@ class Fake:
   return history
 def create_provider(): return Fake()
 `);
+  fs.writeFileSync(path.join(root,"brain/groq_provider.py"),"from providers import create_provider as create_groq_provider\n");
   return {root, createSession(options){const session=createBrainSession(options);sessions.push(session);return session;}};
 }
 test('session accepts only a bounded explicit message, mode and mood',()=>{

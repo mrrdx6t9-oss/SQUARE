@@ -1,3 +1,7 @@
+# Dashboard / Groq update
+
+See [SQUARE-DASHBOARD-HANDOVER.md](../SQUARE-DASHBOARD-HANDOVER.md) for the new full-world glass navigation, local Eyes access, and private Groq configuration. Main chat uses Groq only; old Gemini/PDF tooling stays separate.
+
 # SQUARE 5.8 · Echo Chat + Workspace + Ears · desktop source preview
 
 ## Run the 5.6 portable build (historical)

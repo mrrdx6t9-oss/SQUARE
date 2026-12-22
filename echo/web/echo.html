@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="access.css"><title>SQUARE · Echo</title><link rel="stylesheet" href="chat.css">
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="access.css"><title>SQUARE · Echo</title><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="dashboard.css">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#041929;color:white;font:15px system-ui,sans-serif;overflow:hidden}canvas#stage{width:100%;height:100%;position:absolute;inset:0;touch-action:manipulation}main{position:relative;height:100dvh;min-height:300px;isolation:isolate}header,footer{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:clamp(14px,3vw,36px);pointer-events:none}header{top:0;background:linear-gradient(#02101e66,transparent);padding-bottom:64px}strong{display:flex;gap:12px;align-items:center;letter-spacing:.18em;font-size:16px;text-shadow:0 2px 9px #0018;margin-right:auto}strong:before{content:'';border:4px solid;border-radius:6px;width:16px;height:16px;transform:rotate(18deg)}button,select,.bar{font:600 14px system-ui;color:inherit;border:1px solid #ffffff45;background:#041323be;border-radius:26px;cursor:pointer;pointer-events:auto;backdrop-filter:blur(20px)}button,select{padding:11px 17px}button:hover,select:hover{background:#1a3048}select{color-scheme:dark}button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}footer{bottom:0;justify-content:center;flex-wrap:wrap;background:linear-gradient(transparent,#02101e85);padding-top:60px;padding-bottom:max(24px,env(safe-area-inset-bottom))}.bar{display:flex;align-items:center;padding:5px;gap:2px;border-radius:36px;cursor:auto}.bar button{background:transparent;border:1px solid transparent;display:flex;align-items:center;gap:8px;padding:7px 12px;backdrop-filter:none}.bar button[aria-pressed=true],.bar button:hover,#choices button:hover,#choices button[aria-pressed=true]{background:#ffffff24;border-color:#ffffff65}.bar i{width:28px;height:28px;border-radius:50%;background-size:cover;border:1px solid #fff6}#faces{display:flex;align-items:center;gap:8px;min-height:56px}#pause{width:46px;height:46px;display:grid;place-content:center}dialog{border:1px solid #fff3;background:#091629f5;backdrop-filter:blur(22px);color:white;padding:16px;border-radius:24px;width:min(460px,96vw);max-height:65dvh;margin:auto auto 95px}dialog::backdrop{background:transparent}#choices{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}#choices button{background:transparent;border:1px solid transparent;padding:4px 0;border-radius:12px}#choices canvas{width:100%;display:block}#chooser > div:first-child{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}#close{padding:4px 10px;font-size:17px}#hit{position:absolute;left:50%;top:46%;width:min(39vh,62vw);aspect-ratio:1;transform:translate(-50%,-50%);background:transparent;border:none;backdrop-filter:none}.bar button:first-child i{background-position:left top}#pause svg{width:17px;height:17px}#faces canvas{width:38px}#faces span{min-width:64px;text-align:left}
 @media(max-width:790px){.bar button{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px;min-width:54px}.bar{border-radius:24px}footer{padding-inline:6px;gap:7px}#faces{padding:6px 14px;min-height:44px}strong{font-size:13px;gap:8px}strong:before{width:12px;height:12px;border-width:3px}header{gap:6px}select{padding:10px 8px}dialog{margin-bottom:150px}}
@@ -136,9 +136,9 @@ body.clear{background:transparent}
   </div>
   <section id="chatConversation">
   <div id="brainControls" class="brainControls" hidden>
-    <button id="brainToggle" class="chatQuiet" type="button" aria-pressed="false">Use AI Brain</button>
+    <button id="brainToggle" class="chatQuiet" type="button" aria-pressed="false">Start AI chat</button>
     <button id="brainCancel" class="chatQuiet" type="button" hidden>Cancel &amp; end session</button>
-    <span id="brainNotice">Native AI · explicit consent</span>
+    <span id="brainNotice">Groq · explicit consent</span>
   </div>
   <div id="chatLog" class="chatLog" role="log" aria-live="polite" aria-label="Chat messages"></div>
   <div id="chatTyping" class="chatTyping" hidden role="status">Echo is typing<span aria-hidden="true">•••</span></div>
@@ -153,7 +153,7 @@ body.clear{background:transparent}
     <button id="chatSend" type="submit" aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button>
   </form>
   <div id="chatEarsStatus" class="earsStatus" role="status" hidden></div>
-  <div id="chatStatus" class="chatStatus" role="status">Built-in replies · Local chat</div>
+  <div id="chatStatus" class="chatStatus" role="status">Groq AI · private session</div>
   </section>
   <section id="workspacePanel" hidden>
     <h3>Workspace</h3>
@@ -189,7 +189,7 @@ body.clear{background:transparent}
       <p>Vault, email, calendar, Spotify and files stay in the original local terminal, with its existing unlock and confirmation flow.</p>
       <button id="workspaceOpenPrivate" type="button" class="chatQuiet">Open private SQUARE terminal</button>
     </div>
-    <p id="workspaceWebNote">Brain and private account tools require the original desktop SQUARE project. You can still use Chat for Google and ChatGPT handoffs.</p>
+    <p id="workspaceWebNote">Brain and private account tools require the original desktop SQUARE project. Groq chat is available to approved signed-in accounts.</p>
   </section>
 </dialog></main>
 <script src="mode-state.js"></script>
@@ -681,7 +681,7 @@ const $w=id=>document.getElementById(id);
 const seasonNames=['Spring','Summer','Autumn','Winter'];
 const events={'10-31':'Halloween','12-24':'Christmas','12-25':'Christmas','1-1':'New Year','12-31':'New Year','2-14':'Valentine’s Day','4-22':'Earth Day'};
 const atlas=new Image();
-let opening=!standalone&&!location.hash,land,occasion,weather,latitude=null,requestID=0,expression=girl?7:0;
+let opening=false,land,occasion,weather,latitude=null,requestID=0,expression=girl?7:0;
 function calendar(date,zone,hem,lat){
   const month=date.getMonth(),hour=date.getHours();
   const south=hem==='South'||(hem==='Auto'&&(lat!==null?lat<0:/^(Australia|Antarctica)\/|^(Pacific\/(Auckland|Fiji|Tongatapu|Chatham|Apia|Port_Moresby)|America\/(Argentina\/.*|Sao_Paulo|Santiago|Lima|Montevideo|Buenos_Aires)|Asia\/Jakarta|Africa\/(Johannesburg|Harare|Maputo|Nairobi)|Indian\/Mauritius)$/.test(zone)));
@@ -1099,5 +1099,5 @@ if(desktop){
   window.addEventListener('pagehide',()=>finishSession(true));
 }
 syncPlayback();
-</script><script src="chat-engine.js"></script><script src="chat.js"></script><script src="workspace.js"></script><script src="ears.js"></script><script src="access.js"></script></html>
+</script><script src="face-cue.js"></script><script src="chat.js"></script><script src="workspace.js"></script><script src="ears.js"></script><script src="dashboard.js"></script><script src="access.js"></script></html>
 

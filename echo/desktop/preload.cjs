@@ -77,7 +77,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const check=document.getElementById('faceCheck');
   if(!check)return;
   const button=document.createElement('button');
-  button.type='button';button.className='chatQuiet';button.textContent='Live expression';
+  button.type='button';button.id='nativeLiveExpression';button.className='chatQuiet';button.textContent='Live expression';
   check.after(button);
   button.onclick=async()=>{
     button.disabled=true;

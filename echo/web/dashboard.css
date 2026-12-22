@@ -1,0 +1,62 @@
+/* Full Echo workspace; the animated world stays visible underneath. */
+#squareSidebar {display:none}
+body:not(.embed) #compact, body:not(.embed) #pause, body.embed #compact, body.embed #pause {display:none!important}
+body.dashboard:not(.opening) #squareSidebar {display:flex}
+body.dashboard:not(.opening) main>header,body.dashboard:not(.opening) main>footer,body.dashboard:not(.opening) main>#tones,body.dashboard:not(.opening) main>#home {display:none!important}
+#squareSidebar {
+  --rail:258px;position:absolute;z-index:5;top:12px;bottom:12px;left:12px;width:var(--rail);
+  flex-direction:column;gap:8px;padding:12px;border:1px solid #ffffff35;border-radius:25px;
+  background:linear-gradient(145deg,#0a172ad9,#1023379e 62%,#071d2baa);backdrop-filter:blur(24px) saturate(1.25);
+  box-shadow:0 12px 36px #0004;color:#f3f8ff;overflow:auto;scrollbar-width:thin;
+  transition:width .18s ease;
+}
+#squareSidebar.collapsed{--rail:62px;padding:8px;overflow:hidden}
+#squareSidebar .sideTop{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 10px}
+#squareSidebar .sideBrand{font-weight:760;letter-spacing:.14em;font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#squareSidebar .sideBrand:before{content:'';display:block;width:15px;height:15px;border:3px solid #b9f1ff;border-radius:4px;transform:rotate(16deg)}
+#squareSidebar button,#squareSidebar select{font:inherit;color:inherit}
+#squareSidebar button{border:1px solid transparent;border-radius:12px;min-height:38px;padding:8px 10px;background:transparent;backdrop-filter:none;cursor:pointer}
+#squareSidebar button:hover,#squareSidebar button:focus-visible{background:#ffffff16;border-color:#ffffff42}
+#squareSidebar button:focus-visible,#squareSidebar select:focus-visible{outline:2px solid #9beaff;outline-offset:2px}
+#squareSidebar button:disabled{opacity:.45;cursor:default}
+#squareSidebar .sideNav{display:flex;flex-direction:column;gap:4px}
+#squareSidebar .sideNav button{display:flex;width:100%;align-items:center;gap:11px;text-align:left;font-size:14px}
+#squareSidebar .sideNav button[aria-current=true]{background:#ffffff23;border-color:#ffffff23}
+#squareSidebar .sideNav .sideIcon{display:grid;place-items:center;width:24px;height:24px;flex:none;font-size:18px;color:#b8e5ed}
+#squareSidebar .sideSection{border-top:1px solid #ffffff24;padding-top:12px;margin-top:5px;display:flex;flex-direction:column;gap:8px}
+#squareSidebar .sideLabel{font-weight:600;font-size:11px;letter-spacing:.09em;color:#bcd0e0;text-transform:uppercase;margin:0 4px}
+#squareSidebar select{width:100%;border:1px solid #ffffff35;border-radius:10px;background:#08192b80;padding:9px;font-size:13px;max-width:none}
+#squareSidebar select option{background:#102236}
+#squareSidebar #worlds{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0;background:none;border:0;border-radius:0;max-width:none;box-shadow:none}
+#squareSidebar #worlds button{display:flex;min-width:0;flex-direction:row;align-items:center;gap:6px;font-size:12px;padding:6px;justify-content:flex-start}
+#squareSidebar #worlds button[aria-pressed=true]{background:#ffffff20;border-color:#ffffff45}
+#squareSidebar #worlds i{flex:none;width:19px;height:19px}
+#squareSidebar #tones{position:static;display:flex;flex-wrap:wrap;gap:5px}
+#squareSidebar #tones label{flex:1;min-width:0;padding:0 5px;border-radius:10px;background:#ffffff0b}
+#squareSidebar #sub{border:0;padding:7px 3px}
+#squareSidebar #guest{min-height:34px;padding:5px 8px;border:1px solid #ffffff2b;font-size:12px}
+#squareSidebar #faces{display:flex;align-items:center;justify-content:flex-start;gap:5px;background:#ffffff0b;border:1px solid #ffffff2b;width:100%;min-height:40px;padding:4px 8px;text-align:left;font-size:12px}
+#squareSidebar #faces canvas{width:42px;height:29px}
+#squareSidebar .sideBottom{margin-top:auto;padding-top:7px;border-top:1px solid #ffffff24}
+#squareSidebar .sideBottom button{width:100%;text-align:left}
+#squareSidebar.collapsed :is(.sideBrand,.sideText,.sideSection,.sideBottom){display:none!important}
+#squareSidebar.collapsed .sideTop{justify-content:center}
+#squareSidebar.collapsed .sideNav button{justify-content:center;padding:8px}
+#squareSidebar .eyesPane{padding:10px;border-radius:13px;background:#08152588;border:1px solid #ffffff22;display:flex;flex-direction:column;gap:8px}
+#squareSidebar .eyesPane p{font-size:12px;line-height:1.55;color:#c8d6e4;margin:0}
+#squareSidebar .eyesPane button{background:#ffffff12;border:1px solid #ffffff24;text-align:left;font-size:12px}
+#squareSidebar .eyesPane button.primary{color:#10253a;background:#b6f2f8;font-weight:650}
+#squareSidebar .eyesPane [role=status]{font-size:11px;color:#c3e5ec}
+#squareSidebar.collapsed .eyesPane{display:none!important}
+body.dashboard:not(.opening) #hit{z-index:1}
+@media(max-width:650px){#squareSidebar{--rail:min(240px,calc(100vw - 24px));top:8px;left:8px;bottom:8px}#squareSidebar.collapsed{--rail:54px}}
+@media(prefers-reduced-motion:reduce){#squareSidebar{transition:none}}
+
+/* The desktop chat stays beside the translucent rail, not in front of it. */
+#squareSidebar [hidden]{display:none!important}
+@media(min-width:651px){
+  body.dashboard:not(.opening) #echoChat{inset:12px 12px 12px 282px;width:auto;height:auto;z-index:4;background:#0b1e32e8;box-shadow:0 12px 36px #0004}
+  body.dashboard:not(.opening):has(#squareSidebar.collapsed) #echoChat{left:86px}
+  body.dashboard:not(.opening) #echoChat .chatLog{padding-inline:clamp(20px,5vw,86px)}
+  body.dashboard:not(.opening) #echoChat .chatComposer{margin-inline:clamp(20px,5vw,86px)}
+}

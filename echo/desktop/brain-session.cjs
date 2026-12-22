@@ -25,7 +25,7 @@ function createBrainSession(options={}){
   const timeoutMs=options.timeoutMs??40000,idleMs=options.idleMs??900000;
   const onReset=options.onReset||(()=>{});
   let active=null;
-  function readyRoot(root){const trusted=supportedRoot(root);if(!trusted)return null;try{return !pdf||['brain/pdf_teacher.py','brain/teacher_prompts.py'].every(f=>fs.statSync(path.join(trusted,f)).isFile())?trusted:null;}catch{return null;}}
+  function readyRoot(root){const trusted=supportedRoot(root);if(!trusted)return null;try{if(!pdf&&!fs.statSync(path.join(trusted,'brain/groq_provider.py')).isFile())return null;return !pdf||['brain/pdf_teacher.py','brain/teacher_prompts.py'].every(f=>fs.statSync(path.join(trusted,f)).isFile())?trusted:null;}catch{return null;}}
   function status(root){return {available:!!readyRoot(root),active:!!active};}
   function reset(message='AI session ended.'){
     if(!active)return false;

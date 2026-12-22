@@ -67,6 +67,8 @@ def main():
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             import llm
+            from groq_provider import create_groq_provider
+            llm.create_provider = create_groq_provider
             llm.clear_conversation()
     except (Exception, SystemExit):
         return 1
