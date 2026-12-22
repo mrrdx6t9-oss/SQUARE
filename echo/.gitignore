@@ -1,0 +1,10 @@
+node_modules/
+dist/
+web/vendor/
+web/vision/wasm/
+web/vision/vision_bundle.mjs
+.env
+.env.*
+*.log
+*.zip
+.vercel/

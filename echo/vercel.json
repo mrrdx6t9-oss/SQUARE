@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --omit=dev",
+  "buildCommand": "npm test && node scripts/build-web.cjs",
+  "outputDirectory": "dist"
+}
