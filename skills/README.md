@@ -197,5 +197,136 @@ because that runner has no unlocked Vault. The offline tests mock OAuth and
 API responses, including confirmation, lock and logout. A live check requires
 your configured Google project and consent.
 
-Spotify, file finding and banking are not implemented in Step 4.3.
-Banking will remain sandbox-only.
+## 4.4 — Spotify and names-only file finder
+
+All private skills require a signed-in, passkey-protected, unlocked Vault.
+No new Python packages are needed. These skills are explicit commands, never
+AI-triggered actions, and their results stay out of Gemini and chat memory.
+
+### Spotify setup (optional)
+
+Spotify's personal Development Mode requires a Premium account and supports
+only a small number of authorized test users. Player controls require Premium.
+See https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security.
+Use this as a non-commercial personal project, not a commercial streaming app.
+If you do not have Premium, you can still use the file finder independently.
+
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard),
+   create/select your app for personal use. Add your own Spotify account to
+   authorized users if required by the dashboard.
+2. Add exactly this redirect URI in app settings:
+   `http://127.0.0.1:8765/callback`
+3. Copy its Client ID into the **existing private root .env**:
+
+```dotenv
+SPOTIFY_CLIENT_ID=YOUR_SPOTIFY_CLIENT_ID
+```
+
+Do not add or share a client secret. SQUARE uses Spotify's official Authorization
+Code with PKCE flow, a loopback-only callback, and a random state check. Requested
+scopes are `user-read-playback-state` and `user-modify-playback-state`. The user
+chooses their own Spotify account in the browser; the session grant is bound
+to the unlocked Vault account, even if the Spotify login is different.
+
+Start Spotify on your computer or phone and manually start playback on the
+intended active device. Then in the SQUARE terminal:
+
+```text
+/skill spotify connect
+/skill spotify search Arijit Singh
+/skill spotify now
+/skill spotify play
+/skill spotify pause
+/skill spotify next
+/skill spotify previous
+/skill spotify status
+/skill spotify disconnect
+```
+
+To play a particular track, copy its complete `spotify:track:...` URI from the
+search result and run `/skill spotify play <track URI>`. Search shows at most
+five tracks with artist, track URI and Spotify link. The play command without
+a URI resumes the current player. Controls are direct, user-issued commands
+affecting the active Spotify device; nothing is scheduled in the background.
+SQUARE doesn't stream, download, alter or synchronize Spotify audio, and
+never passes Spotify metadata to AI models. Reconnect if the session access
+token expires; no Spotify refresh token is stored. A 403 may indicate a Premium,
+app/user approval or permission limitation; a 404 may indicate no active device.
+There are no automatic network retries.
+
+### Local names-only finder (no API key)
+
+```text
+/skill files add "C:\Users\YourName\Documents"
+/skill files folders
+/skill files local report
+/skill files remove 1
+```
+
+Replace the example with a real absolute folder on your PC. SQUARE displays
+the resolved folder path and asks you to type exactly `ADD`. It can scan the
+selected folder and its visible subfolders using directory-entry metadata
+only. Case-insensitive substring matching applies to the name of each file
+or folder, not to its contents. Results display the folder number and relative
+path, preserving spaces. It will not open, read, upload, alter or delete files.
+
+Whole filesystem roots and direct UNC network paths are rejected; hidden
+entries, symbolic links, Windows reparse points (including junctions), and
+entries on a different filesystem device are skipped. Overlapping selections
+are rejected. Replaced/inaccessible roots are skipped. Select up to eight
+folders per session; a search returns up to 20 matches and is bounded by 10,000
+entries, 25 directory levels and a best-effort 3-second scan budget (filesystem
+operations themselves may block). Partial searches are labelled. This is a
+read-only convenience finder, not a filesystem sandbox or security boundary
+against another local process modifying paths concurrently. Pick specific
+folders and do not point SQUARE at locations you do not wish to inspect.
+
+### Google Drive names and metadata (optional)
+
+In the existing Google Cloud project, ensure Google Drive API is enabled.
+In Google Auth platform → Data Access, add this additional scope alongside the
+Part 3 and 4.3 scopes:
+
+```text
+https://www.googleapis.com/auth/drive.metadata.readonly
+```
+
+This is a restricted metadata-only scope (not full Drive read access). Google
+may require verification for wider distribution. Use your own configured
+test user and existing Desktop OAuth client JSON.
+
+```text
+/skill files connect drive
+/skill files drive Report
+/skill files status
+/skill files disconnect drive
+```
+
+Drive matches the beginning of a filename (Google's name-prefix search, not
+full-text search). Up to 20 names are displayed with type, modification time
+and size when provided. Shared-with-you files visible to the authorized
+account may appear, but shared-drive corpora are not searched separately.
+The request is restricted to normal Drive space, non-trashed entries, a single
+escaped name literal and explicit metadata fields. It cannot request file
+content, download/export, app-data memory or mutation endpoints. No Drive
+file is opened automatically. Local search works even without Drive consent.
+
+### Private session lifecycle
+
+Spotify tokens, local folder selections and separately authorized Drive
+metadata tokens are held only in the unlocked session. The existing Calendar,
+Gmail and Vault behavior is unchanged. Locking, logging out, switching profiles
+or quitting clears private skill state. After unlocking, reconnect Spotify
+and Drive and select local folders again. Disconnecting does not revoke a
+provider's server-side consent. Revoke that in the provider account settings
+if desired. Keep the terminal private; use /lock to clear its screen.
+
+Run the entire offline test suite from the repository root:
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Spotify/Drive consent and responses are simulated in tests. Live verification
+requires the user's configured Spotify/Google accounts and device. Local
+directory tests run on temporary fixtures; Windows junction flags are tested
+synthetically. Banking remains sandbox-only and is not implemented in 4.4.

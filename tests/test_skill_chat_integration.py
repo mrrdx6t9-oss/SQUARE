@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import sys
+import tempfile
 from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -68,7 +69,7 @@ class TerminalIntegrationTests(unittest.TestCase):
         self.assertEqual(sent, ["hello"])
 
     def test_protected_terminal_private_skill_lock_and_logout(self):
-        from skills import google_session as gs
+        from skills import google_session as gs, spotify_session as ss
         sent = []
         user = {"email": "owner@example.com", "name": "Owner"}
         profile = {"name": "Owner", "protect": True, "passkey_hash": "fake-hash"}
@@ -106,10 +107,17 @@ class TerminalIntegrationTests(unittest.TestCase):
         memory.lock = lambda: None
         modules = {"llm": llm, "google_login": login, "user_profile": profiles, "lock": locks,
                    "onboarding": ModuleType("onboarding"), "memory": memory}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        (Path(folder.name) / "SampleFile.txt").touch()
         commands = [
             "/skill calendar connect", "/skill calendar list",
             "/skill gmail connect read", "/skill gmail inbox",
-            "/lock", "/skill calendar list", "/skill gmail inbox",
+            "/skill files connect drive", "/skill files drive Sample",
+            "/skill files add " + folder.name, "ADD", "/skill files local sample",
+            "/skill spotify connect", "/skill spotify now",
+            "/lock", "/skill calendar list", "/skill gmail inbox", "/skill files drive Sample",
+            "/skill files folders", "/skill spotify now",
             "/skill calendar connect", "/logout", "/skill calendar list",
             "hello", "quit",
         ]
@@ -126,25 +134,40 @@ class TerminalIntegrationTests(unittest.TestCase):
                 return {"messages": [{"id": "123abc"}]}
             if url == gs.GMAIL_URL + "/123abc":
                 return {"id": "123abc", "payload": {"headers": [{"name": "Subject", "value": "Private email example"}]}}
+            if url == gs.DRIVE_URL:
+                return {"files": [{"name": "Drive sample", "mimeType": "application/pdf"}]}
             self.fail("Unexpected API call")
         output = io.StringIO()
         with patch.dict(sys.modules, modules), \
              patch.object(sys, "path", [str(ROOT / "brain"), *sys.path]), \
              patch("skills.google_session._browser_consent", side_effect=consent), \
              patch("skills.google_session._request_json", side_effect=api) as requests, \
+             patch("skills.spotify_session.get_api_key", return_value="a" * 32), \
+             patch("skills.spotify_session._browser_consent", return_value={
+                 "access_token": "fake-music-token", "expires_in": 3600,
+                 "scope": " ".join(ss.SCOPES), "token_type": "Bearer",
+             }), \
+             patch("skills.spotify_session._http", return_value={"item": {"name": "Sample music"}, "is_playing": True}) as music, \
              patch("builtins.input", side_effect=commands), contextlib.redirect_stdout(output):
             runpy.run_path(str(ROOT / "brain" / "chat.py"), run_name="__main__")
         transcript = output.getvalue()
         self.assertIn("Private calendar example", transcript)
         self.assertIn("Private email example", transcript)
         self.assertIn("LOCKED.", transcript)
+        self.assertIn("Drive sample", transcript)
+        self.assertIn("SampleFile.txt", transcript)
+        self.assertIn("Sample music", transcript)
+        self.assertIn("Connect this permission first: /skill files connect drive", transcript)
+        self.assertIn("No folders selected", transcript)
+        self.assertIn("Connect Spotify first", transcript)
+        music.assert_called_once()
         self.assertIn("Connect this permission first: /skill calendar connect", transcript)
         self.assertIn("Connect this permission first: /skill gmail connect read", transcript)
         self.assertIn("Use /login and finish /setup", transcript)
         self.assertEqual(sent, ["hello"])
         self.assertEqual([call.args[0] for call in requests.call_args_list],
                          [gs.IDENTITY_URL, gs.CALENDAR_URL, gs.IDENTITY_URL, gs.GMAIL_URL,
-                          gs.GMAIL_URL + "/123abc", gs.IDENTITY_URL])
+                          gs.GMAIL_URL + "/123abc", gs.IDENTITY_URL, gs.DRIVE_URL, gs.IDENTITY_URL])
 
 
 if __name__ == "__main__":

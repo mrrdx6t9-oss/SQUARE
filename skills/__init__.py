@@ -3,7 +3,7 @@ from .core import Skill, SkillInputError, SkillRegistry, SkillResult, SkillUnava
 from .cli import handle_skill_command
 
 # Explicit allowlist. Future steps add their own module here.
-_BUILTIN_MODULES = ("skills.clock", "skills.weather", "skills.news", "skills.calendar", "skills.gmail")
+_BUILTIN_MODULES = ("skills.clock", "skills.weather", "skills.news", "skills.calendar", "skills.gmail", "skills.spotify", "skills.files")
 
 
 def build_registry(private_context=None) -> SkillRegistry:

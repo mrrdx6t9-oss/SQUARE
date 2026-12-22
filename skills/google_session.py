@@ -23,17 +23,41 @@ SCOPES = {
     "calendar": "https://www.googleapis.com/auth/calendar.events.owned",
     "gmail-read": "https://www.googleapis.com/auth/gmail.readonly",
     "gmail-send": "https://www.googleapis.com/auth/gmail.send",
+    "drive-metadata": "https://www.googleapis.com/auth/drive.metadata.readonly",
 }
 CONNECT = {
     "calendar": "/skill calendar connect",
     "gmail-read": "/skill gmail connect read",
     "gmail-send": "/skill gmail connect send",
+    "drive-metadata": "/skill files connect drive",
 }
 CALENDAR_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 GMAIL_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+DRIVE_URL = "https://www.googleapis.com/drive/v3/files"
+DRIVE_FIELDS = "nextPageToken,incompleteSearch,files(name,mimeType,modifiedTime,size)"
 MAX_RESPONSE = 1024 * 1024
 TIMEOUT = 10
 CONFIRM_SECONDS = 60
+
+
+def _drive_name_query(query):
+    """Accept exactly one escaped name-prefix literal, not arbitrary queries."""
+    prefix = "trashed = false and name contains '"
+    if not isinstance(query, str) or not query.startswith(prefix) or not query.endswith("'"):
+        return False
+    value = query[len(prefix):-1]
+    if not value or len(value) > 400 or not value.isprintable():
+        return False
+    index = 0
+    while index < len(value):
+        if value[index] == "'":
+            return False
+        if value[index] == chr(92):
+            index += 1
+            if index >= len(value) or value[index] not in (chr(92), "'"):
+                return False
+        index += 1
+    return True
 
 
 class GoogleRequestError(SkillUnavailableError):
@@ -209,6 +233,12 @@ class GoogleSkillSession:
                 (url == GMAIL_URL or
                  (url != GMAIL_URL + "/send" and re.fullmatch(re.escape(GMAIL_URL) + r"/[A-Za-z0-9_-]{1,128}", url))))
             or (capability == "gmail-send" and url == GMAIL_URL + "/send" and payload is not None)
+            or (capability == "drive-metadata" and url == DRIVE_URL and payload is None
+                and isinstance(params, dict)
+                and set(params) == {"q", "fields", "spaces", "corpora", "pageSize"}
+                and params["fields"] == DRIVE_FIELDS and params["spaces"] == "drive"
+                and params["corpora"] == "user" and params["pageSize"] == 20
+                and _drive_name_query(params["q"]))
         )
         if not allowed:
             raise ValueError("Unexpected Google skill endpoint or method")

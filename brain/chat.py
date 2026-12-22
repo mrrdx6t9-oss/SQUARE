@@ -14,7 +14,7 @@ sys.path.append(str(ROOT / "eyes"))
 sys.path.append(str(ROOT / "vault"))
 
 from skills import SkillUnavailableError, build_registry, handle_skill_command
-from skills.google_session import GoogleSkillSession
+from skills.private_session import PrivateSkillSession
 
 try:
     import google_login as gl
@@ -143,13 +143,13 @@ def load_profile(email):
 
 
 def start_session(user, profile):
-    google_skills.clear()
+    private_skills.clear()
     session["user"], session["profile"] = user, profile
     set_user_name(profile.get("name") if profile else None)
 
 
 def end_session():
-    google_skills.clear()
+    private_skills.clear()
     session["user"], session["profile"] = None, None
     set_user_name(None)
 
@@ -710,7 +710,7 @@ def do_forget_everything():
 
 # ---------- lock ----------
 def do_lock(reason=""):
-    google_skills.clear()
+    private_skills.clear()
     eyes_off()   # camera off
     clear_pdf()  # deletes the uploaded PDF copy from Google's side
     if mem_ready():
@@ -852,7 +852,7 @@ def do_whoami():
 
 
 def do_logout():
-    google_skills.clear()
+    private_skills.clear()
     if not have_login():
         return
     eyes_off()
@@ -910,24 +910,31 @@ def startup():
     return f"Welcome back, {pname()}!\n"
 
 
-def require_google_skill_user():
+def require_vault_skill_user():
     """Private skills run only after the real terminal Vault is unlocked."""
     if gl is None or up is None or lk is None:
         raise SkillUnavailableError("Vault is unavailable. Restore the Part 3 setup first.")
     user, profile = session["user"], session["profile"]
     if not user or not profile:
-        raise SkillUnavailableError("Use /login and finish /setup before accessing private Google skills.")
+        raise SkillUnavailableError("Use /login and finish /setup before accessing private skills.")
     if not up.is_protected(profile):
-        raise SkillUnavailableError("Turn on passkey protection with /setup before accessing private Google skills.")
+        raise SkillUnavailableError("Turn on passkey protection with /setup before accessing private skills.")
     email = (user.get("email") or "").strip().lower()
+    if not email:
+        raise SkillUnavailableError("Sign in and unlock the Vault first.")
+    return email
+
+
+def require_google_skill_user():
+    email = require_vault_skill_user()
     checked, note = gl.check()
     if not email or not checked or note or (checked.get("email") or "").strip().lower() != email:
         raise SkillUnavailableError("Google login could not be verified. Check your connection or /logout and /login again.")
     return email
 
 
-google_skills = GoogleSkillSession(require_google_skill_user)
-skill_registry = build_registry(google_skills)
+private_skills = PrivateSkillSession(require_google_skill_user, require_vault_skill_user)
+skill_registry = build_registry(private_skills)
 
 greeting = startup()
 print("Assistant is ready.")
@@ -1047,7 +1054,7 @@ try:
 except (KeyboardInterrupt, EOFError):
     print("\nBye!")
 finally:
-    google_skills.clear()
+    private_skills.clear()
     if engine is not None:
         engine.stop()  # always release the camera
     if mem_ready():
