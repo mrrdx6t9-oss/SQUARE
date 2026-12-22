@@ -33,3 +33,15 @@ These immutable commit SHAs and retained branches are checkpoints, not formal Gi
 - Confirm Supabase owner-only access and email verification on the real account.
 - Grant Vercel's GitHub application access to the private repository; choose `echo` as project root; keep independent known-good preview until the linked deployment is verified.
 - Publish formal releases only after the release gate; preserve historical source and artifacts.
+
+## Part 1 Step 1 — Brain provider foundation
+A draft integration branch based on 5.8 introduces a lazy Python AI provider
+boundary and structured results for the existing one-shot native Workspace
+bridge. Terminal commands, mode/mood definitions and Vault history schema
+remain compatible. Missing Gemini configuration or dependencies no longer
+prevent non-AI terminal operations. Only Gemini is implemented; other
+providers are explicit future adapters. See `brain/README.md` for private
+configuration, local diagnostics and tests. Persistent native chat, full
+mode/mood synchronization, and complete PDF Teacher integration remain
+subsequent steps. Real credentials and physical Windows behavior are not
+verified by the synthetic tests.

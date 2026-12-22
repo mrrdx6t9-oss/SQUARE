@@ -1,22 +1,21 @@
-import os
 import time
 from pathlib import Path
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+from providers import ProviderError, create_provider, provider_status
 from modes import MODES, DEFAULT_MODE
 from moods import MOODS, RULES, mood_for_time
 
-# Load the key from the .env file in the project root
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-
-if not os.getenv("GEMINI_API_KEY"):
-    raise SystemExit("GEMINI_API_KEY not found. Check your .env file.")
-
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
 MAX_PDF_MB = 20
+PDF_PROCESS_TIMEOUT = 120
+_provider = None           # Initialized only on the first actual AI operation.
 
-_client = genai.Client()
+
+def _get_provider():
+    global _provider
+    if _provider is None:
+        _provider = create_provider()
+    return _provider
+
+
 _history = []              # the whole conversation, kept by us
 _tagged = []               # same length as _history: True = happened while a PDF was loaded
 _mode = DEFAULT_MODE
@@ -52,9 +51,10 @@ def export_history(limit=60):
     for item, tagged in zip(_history, _tagged):
         if tagged:
             continue
-        text = "".join(p.text for p in item.parts if getattr(p, "text", None))
-        if text:
-            out.append({"role": item.role, "text": text})
+        if item["text"]:
+            out.append(dict(item))
+    if limit <= 0:
+        return []
     out = out[-limit:]
     while out and out[0]["role"] != "user":
         out.pop(0)
@@ -65,8 +65,8 @@ def import_history(messages):
     """Replaces the chat with saved messages (used when memory is loaded)."""
     clear_conversation()
     for m in messages:
-        if m.get("role") in ("user", "model") and isinstance(m.get("text"), str):
-            _history.append(types.Content(role=m["role"], parts=[types.Part(text=m["text"])]))
+        if isinstance(m, dict) and m.get("role") in ("user", "model") and isinstance(m.get("text"), str):
+            _history.append({"role": m["role"], "text": m["text"]})
             _tagged.append(False)
 
 
@@ -132,40 +132,68 @@ def get_pdf_name():
     return _pdf_name
 
 
+def _discard_pdf_turns():
+    # Document conversations must not enter normal replies or Vault memory.
+    retained = [row for row, tagged in zip(_history, _tagged) if not tagged]
+    _history[:] = retained
+    _tagged[:] = [False] * len(retained)
+
+
+def _delete_document(document):
+    try:
+        _get_provider().delete_document(document)
+        return True
+    except Exception:
+        print("PDF detached locally, but remote deletion could not be verified.")
+        return False
+
+
 def clear_pdf() -> bool:
     global _pdf_file, _pdf_name
-    had = _pdf_file is not None
-    if had:
-        try:
-            _client.files.delete(name=_pdf_file.name)
-        except Exception:
-            pass
+    document = _pdf_file
     _pdf_file, _pdf_name = None, None
-    return had
+    _discard_pdf_turns()
+    if document is not None:
+        _delete_document(document)
+    return document is not None
 
 
 def load_pdf(path_text: str) -> str:
-    """Upload a PDF and attach it to the conversation. Returns a message to show."""
+    """Upload a PDF through the selected provider. Keeps legacy terminal commands."""
     global _pdf_file, _pdf_name
     p = Path(path_text.strip().strip('"').strip("'"))
-    if not p.is_file():
-        return "I can't find that file. Check the path."
-    if p.suffix.lower() != ".pdf":
-        return "That's not a PDF file."
-    size_mb = p.stat().st_size / (1024 * 1024)
+    try:
+        if not p.is_file():
+            return "I can't find that file. Check the path."
+        if p.suffix.lower() != ".pdf":
+            return "That's not a PDF file."
+        size_mb = p.stat().st_size / (1024 * 1024)
+    except OSError:
+        return "Could not access the selected file."
     if size_mb > MAX_PDF_MB:
         return f"That PDF is {size_mb:.1f} MB. Please use one under {MAX_PDF_MB} MB."
+    document = None
     try:
-        f = _client.files.upload(file=str(p))
-        while f.state and f.state.name == "PROCESSING":
+        provider = _get_provider()
+        document = provider.upload_pdf(p)
+        deadline = time.monotonic() + PDF_PROCESS_TIMEOUT
+        while document.state == "PROCESSING":
+            if time.monotonic() >= deadline:
+                raise ProviderError("PDF processing timed out.")
             time.sleep(1)
-            f = _client.files.get(name=f.name)
-        if f.state and f.state.name == "FAILED":
-            return "Google couldn't process that PDF."
-    except Exception as e:
-        return f"Upload failed: {e}"
-    clear_pdf()  # remove any older PDF first
-    _pdf_file, _pdf_name = f, p.name
+            document = provider.refresh_document(document)
+        if document.state == "FAILED" or not document.uri:
+            raise ProviderError("The AI provider couldn't process that PDF.")
+    except ProviderError as exc:
+        if document is not None:
+            _delete_document(document)
+        return f"Upload failed: {exc}"
+    except Exception:
+        if document is not None:
+            _delete_document(document)
+        return "Upload failed: The AI provider could not process the selected PDF."
+    clear_pdf()
+    _pdf_file, _pdf_name = document, p.name
     set_mode("teacher")
     return f"Loaded {p.name} ({size_mb:.1f} MB). Switched to teacher mode."
 
@@ -187,34 +215,37 @@ def _system_prompt() -> str:
     return text
 
 
-def _contents():
-    contents = list(_history)
-    if _pdf_file:
-        pdf_part = types.Part.from_uri(file_uri=_pdf_file.uri, mime_type=_pdf_file.mime_type)
-        last = contents[-1]
-        contents[-1] = types.Content(role="user", parts=[pdf_part] + list(last.parts))
-    return contents
+def get_reply_result(user_text: str) -> dict:
+    """Structured success/failure contract; safe for the narrow native bridge."""
+    if not isinstance(user_text, str) or not user_text.strip():
+        return {"ok": False, "text": "Enter a message first."}
+    tag = _pdf_file is not None
+    turn = {"role": "user", "text": user_text}
+    try:
+        provider = _get_provider()
+        # Copy records to prevent a provider from mutating the local history.
+        messages = [dict(item) for item in _history] + [dict(turn)]
+        reply = provider.generate(messages, _system_prompt(), _pdf_file)
+        if not isinstance(reply, str) or not reply.strip():
+            return {"ok": False, "text": "No reply received. Please try again."}
+    except ProviderError as exc:
+        return {"ok": False, "text": str(exc)}
+    except Exception:
+        return {"ok": False, "text": "The Brain could not complete the request. Try again."}
+    # Commit a complete turn only after success. Failed requests never enter Vault.
+    _history.extend((turn, {"role": "model", "text": reply}))
+    _tagged.extend((tag, tag))
+    return {"ok": True, "text": reply}
 
 
 def get_reply(user_text: str) -> str:
-    tag = _pdf_file is not None  # chat during a PDF is never saved to memory
-    _history.append(types.Content(role="user", parts=[types.Part(text=user_text)]))
-    _tagged.append(tag)
-    try:
-        response = _client.models.generate_content(
-            model=MODEL,
-            contents=_contents(),
-            config=types.GenerateContentConfig(system_instruction=_system_prompt()),
-        )
-        reply = response.text or ""
-        if not reply:
-            _history.pop()
-            _tagged.pop()
-            return "(no reply, please try again)"
-        _history.append(types.Content(role="model", parts=[types.Part(text=reply)]))
-        _tagged.append(tag)
-        return reply
-    except Exception as e:
-        _history.pop()
-        _tagged.pop()
-        return f"Sorry, something went wrong: {e}"
+    """Retain the original string API for the terminal and older Echo bridges."""
+    result = get_reply_result(user_text)
+    if result["ok"]:
+        return result["text"]
+    return "Sorry, something went wrong: " + result["text"]
+
+
+if __name__ == "__main__":
+    # No API call, no history, no secrets printed.
+    print(provider_status()["message"])

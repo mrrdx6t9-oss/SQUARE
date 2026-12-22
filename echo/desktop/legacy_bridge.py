@@ -68,6 +68,14 @@ def perform(request, root):
             llm.clear_conversation()
             if not llm.set_mode(clean["mode"]) or not llm.set_mood(clean["mood"]):
                 return reply(False, "The selected Brain mode or mood is not supported.")
+            # Step 1 Brain exposes structured, sanitized results. Keep compatibility
+            # with the original checked-out Brain (including 5.6/5.7 fixtures).
+            structured = getattr(llm, "get_reply_result", None)
+            if callable(structured):
+                result = structured(clean["text"])
+                if isinstance(result, dict) and isinstance(result.get("ok"), bool) and isinstance(result.get("text"), str):
+                    return reply(result["ok"], result["text"])
+                return reply(False, "The Brain returned an invalid response.")
             result = llm.get_reply(clean["text"])
             # Older Brain returns raw provider exceptions as text; never display them.
             if not isinstance(result, str) or not result.strip() or result.startswith("Sorry, something went wrong:") or result == "(no reply, please try again)":
