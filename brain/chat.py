@@ -236,9 +236,9 @@ def show_recovery_key(rk):
         try:
             input("Press Enter when you've saved it...")
         except (KeyboardInterrupt, EOFError):
-            print()
             return False
-        lk.clear_screen()
+        finally:
+            lk.clear_screen()
         return True
 
     if not show():
@@ -260,11 +260,24 @@ def show_recovery_key(rk):
     return False
 
 
+def recovery_account_matches(user):
+    current, note = gl.check()
+    saved, problem = up.load(user["email"])
+    active = session["profile"]
+    return bool(saved and active and not problem
+                and all(saved.get(k) == active.get(k) for k in ("protect", "passkey_hash", "memory"))
+                and current and note in ("", "offline") and session["user"]
+                and current["email"] == user["email"] == session["user"]["email"])
+
+
 def make_recovery(user, prof):
     """Needs the memory key to be open. Returns True if a recovery key was made and confirmed."""
     rk = mem.new_recovery()
     if not show_recovery_key(rk):
         print("The recovery key wasn't confirmed, so nothing was changed.")
+        return False
+    if not recovery_account_matches(user):
+        print("Account changed or unavailable. Recovery key not saved.")
         return False
     try:
         mem.add_recovery(user["email"], prof, rk)
@@ -282,6 +295,9 @@ def do_recovery(arg):
     prof = session["profile"]
     if prof is None:
         print("Please /login and finish /setup first.\n")
+        return
+    if not recovery_account_matches(user) or not up.is_protected(prof):
+        print("Reopen the terminal with your protected account.")
         return
     if not mem.has_setup(prof):
         print("There's no saved memory yet, so there's nothing for a recovery key to protect.")
@@ -348,6 +364,9 @@ def recover_with_key(user, prof):
     if not show_recovery_key(new_rk):
         print("The new recovery key wasn't confirmed, so nothing was changed.")
         return "back", None
+    if not recovery_account_matches(user):
+        print("Account changed or unavailable. Reset cancelled.")
+        return "back", None
     try:
         ok = mem.reset_with_recovery(email, prof, good, new_pk, new_rk)
     except OSError as e:
@@ -368,44 +387,47 @@ def wipe_and_restart(user, prof):
         print("The memory or login tools aren't available, so I can't wipe safely.")
         print("Did you run: pip install cryptography google-auth-oauthlib requests ?\n")
         return "back", None
-    print("\nThis permanently deletes your saved memory (this PC and Google Drive) and removes your passkey.")
-    print("Then you can set a new passkey and start fresh. There is no undo.")
+    print("\nThis permanently deletes your saved memory (this PC and Google Drive) and replaces your passkey.")
+    print("Even if file cleanup fails, the old keys will be removed. There is no undo.")
     if not yes_no("Wipe your memory and start fresh?"):
         return "back", None
     ok, msg, token = gl.reauthenticate(email)
     print(msg + "\n")
-    if not ok:
+    if not ok or not token or not recovery_account_matches(user):
+        return "back", None
+    print("Choose a replacement passkey before erasing the old memory.")
+    new_pk = lk.ask_new_passkey()
+    if not new_pk:
+        print("Wipe cancelled. Nothing was deleted.")
         return "back", None
     try:
-        notes = mem.delete_everywhere(email, token)
-        prof.pop("memory", None)
-        prof["protect"] = False
-        prof["passkey_hash"] = None
-        prof["failed_attempts"] = 0
-        prof["locked_until"] = 0
-        up.save(email, prof)
-    except OSError as e:
-        print(f"Couldn't save the change: {e}")
+        confirm = input("Type WIPE to permanently erase saved memory: ")
+    except (EOFError, KeyboardInterrupt):
         return "back", None
-    token = None
+    if confirm != "WIPE" or not recovery_account_matches(user):
+        print("Wipe cancelled. Nothing was deleted.")
+        return "back", None
+    # Commit the new protected profile first. A failed save must leave the
+    # old profile and its encrypted files intact.
+    replacement = dict(prof)
+    replacement.pop("memory", None)
+    up.set_passkey(replacement, new_pk)
+    try:
+        up.save(email, replacement)
+    except OSError:
+        print("Could not save the protected profile. Nothing was deleted.")
+        return "back", None
+    prof.clear()
+    prof.update(replacement)
     mem.lock()
     clear_conversation()
-    for n in notes:
-        print("Memory note: " + n)
-    print("Memory wiped. Let's set you up again.")
-    new_prof = ob.run(user["name"], prof)
-    if new_prof is None:
-        print("Protection is OFF for now. Type /setup whenever you want a new passkey.\n")
-        start_session(user, prof)
-        return "ok", None
     try:
-        up.save(email, new_prof)
-    except OSError as e:
-        print(f"Couldn't save your new profile: {e}")
-        start_session(user, prof)
-        return "ok", None
-    start_session(user, new_prof)
-    print(f"All set, {new_prof['name']}! Protection is {'ON' if new_prof['protect'] else 'OFF'}.\n")
+        notes = mem.delete_everywhere(email, token)
+    except OSError:
+        notes = ["File cleanup incomplete. Encrypted copies may remain."]
+    for note in notes:
+        print("Memory note: " + note)
+    print("New passkey saved. Previous memory keys removed.")
     return "ok", None
 
 
@@ -1004,6 +1026,9 @@ def require_google_skill_user():
 private_skills = PrivateSkillSession(require_google_skill_user, require_vault_skill_user)
 skill_registry = build_registry(private_skills)
 
+recovery_entry = sys.argv[1:] == ["--vault-recovery"]
+if recovery_entry:
+    print("Forgot your passkey? Press Enter at the passkey prompt for recovery options.")
 greeting = startup()
 print("Assistant is ready.")
 print(HELP + "\n")
@@ -1011,7 +1036,12 @@ if greeting:
     print(greeting)
 
 # Fixed Windows launcher entry. Always run startup's existing unlock gate first.
-if sys.argv[1:] == ["--vault-memory"]:
+if recovery_entry:
+    if is_protected():
+        do_recovery("")
+    else:
+        print("Sign in and set up a protected Vault profile before managing recovery.")
+elif sys.argv[1:] == ["--vault-memory"]:
     if is_protected():
         do_memory("status")
         print("Use /memory on, /memory off, /memory status or /memory view.")

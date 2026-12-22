@@ -5,6 +5,7 @@ param(
   [switch]$VaultSetup,
   [switch]$VaultSecurity,
   [switch]$VaultMemory,
+  [switch]$VaultRecovery,
   [switch]$UseLauncher
 )
 $ErrorActionPreference = 'Stop'
@@ -12,8 +13,9 @@ if (!(Test-Path -LiteralPath (Join-Path $ProjectRoot 'brain\chat.py') -PathType 
 # Arguments are fixed, with the selected trusted project as the working directory.
 $Arguments = @('brain/chat.py')
 if ($UseLauncher) { $Arguments = @('-3', 'brain/chat.py') }
-if (($VaultSetup -and $VaultLogin) -or ($VaultSecurity -and ($VaultSetup -or $VaultLogin))) { exit 1 }
-if ($VaultMemory -and ($VaultSecurity -or $VaultSetup -or $VaultLogin)) { exit 1 }
+$Actions = @($VaultLogin, $VaultSetup, $VaultSecurity, $VaultMemory, $VaultRecovery)
+if (@($Actions | Where-Object { $_.IsPresent }).Count -gt 1) { exit 1 }
+if ($VaultRecovery) { $Arguments += '--vault-recovery' }
 if ($VaultMemory) { $Arguments += '--vault-memory' }
 if ($VaultSecurity) { $Arguments += '--vault-security' }
 if ($VaultSetup) { $Arguments += '--vault-setup' }

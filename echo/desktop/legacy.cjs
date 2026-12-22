@@ -72,10 +72,10 @@ function createWorkspace(options={}){
     // Fixed script and fixed brain/chat.py command. No shell-string interpolation.
     return new Promise(resolve=>{
       let proc;
-      try{proc=spawnFn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-File',path.join(__dirname,'open-legacy.ps1'),'-ProjectRoot',root,'-PythonExe',python.command,...(python.launcher?['-UseLauncher']:[]),...(action===true?['-VaultLogin']:action==='setup'?['-VaultSetup']:action==='security'?['-VaultSecurity']:action==='memory'?['-VaultMemory']:[])],{cwd:root,shell:false,windowsHide:true,stdio:'ignore'});}
+      try{proc=spawnFn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-File',path.join(__dirname,'open-legacy.ps1'),'-ProjectRoot',root,'-PythonExe',python.command,...(python.launcher?['-UseLauncher']:[]),...(action===true?['-VaultLogin']:action==='setup'?['-VaultSetup']:action==='security'?['-VaultSecurity']:action==='memory'?['-VaultMemory']:action==='recovery'?['-VaultRecovery']:[])],{cwd:root,shell:false,windowsHide:true,stdio:'ignore'});}
       catch{return resolve(safe(false,'Could not open the private terminal.'));}
       proc.on('error',()=>resolve(safe(false,'Could not open the private terminal.')));
-      proc.on('close',code=>resolve(code===0?safe(true,action==='memory'?'Check encrypted memory in the private terminal.':action==='security'?'Manage protection in the new private terminal.':action==='setup'?'Continue Vault profile setup in the private terminal.':action===true?'Continue Google sign-in or unlock in the private terminal. Check the result there.':'Private SQUARE terminal launched. Unlock the Vault and use the original commands there.'):safe(false,'Could not open the private terminal. Check Python and the original SQUARE setup.')));
+      proc.on('close',code=>resolve(code===0?safe(true,action==='recovery'?'Continue recovery in the private terminal.':action==='memory'?'Check encrypted memory in the private terminal.':action==='security'?'Manage protection in the new private terminal.':action==='setup'?'Continue Vault profile setup in the private terminal.':action===true?'Continue Google sign-in or unlock in the private terminal. Check the result there.':'Private SQUARE terminal launched. Unlock the Vault and use the original commands there.'):safe(false,'Could not open the private terminal. Check Python and the original SQUARE setup.')));
     });
   }
   return {status,select,run,cancel,openPrivate,getRoot:()=>root};
