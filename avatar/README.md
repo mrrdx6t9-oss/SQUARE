@@ -37,3 +37,7 @@ Weather is optional. The local weather button requests browser geolocation and s
 ### Festival backgrounds
 
 In Themes, Occasion selects the matching background and White Echo accessories. Auto follows the device date for the fixed dates above. Choose Seasonal for the usual seasonal background and outfit or None to remove the outfit. A Transparent landscape hides the artwork regardless of occasion. Manual weather takes precedence over ambient festival particles. Holiday scenes apply only to the welcome screen.
+
+The embedded companion loads world illustrations only when Worlds opens and skips welcome artwork. In small embedded windows, the five mood buttons remain available and tapping Echo cycles the expressions. Use a larger view to access the full expression and submood pickers.
+
+For the offline browser smoke test run `node tests/echo_browser.cjs` from the repository root with Playwright and its Chromium browser available in the development environment.

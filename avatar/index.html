@@ -55,6 +55,18 @@ body.clear{background:transparent}
 @media(max-width:540px){#brand{font-size:11px;gap:8px}#brand i{width:17px;height:17px;border-width:3px}#custom{font-size:12px;padding:10px;right:63px}.opening header{padding-right:14px}#greeting{font-size:clamp(27px,8vw,44px)}#day{font-size:10px}}
 @media(max-height:525px){#hello{left:26%;top:55%}#call{top:39%;width:53%;right:1%}#greeting{font-size:clamp(19px,4.5vw,32px);margin-bottom:12px}#day{font-size:9px}#enter{padding:9px 14px}#home{top:65px}}
 
+/* Embedded world picker at the documented minimum viewport. */
+@media (max-width: 319px), (max-height: 330px), (max-width: 580px) and (max-height: 500px) {
+  body.embed main { min-height:0 }
+  .embed header { padding:4px; justify-content:center }
+  .embed :is(strong,#tones,#faces) { display:none }
+  .embed footer { padding:3px 0; flex-direction:row }
+  .embed #worlds { padding:2px; gap:0; width:min(99vw,350px) }
+  .embed #worlds button { flex:1; min-width:0; flex-direction:column; padding:4px 0; font-size:10px }
+  .embed #worlds i { width:15px; height:15px }
+  .embed #compact,.embed #mode { padding-inline:8px }
+  .embed:not(.idle) #stage { top:40px;height:calc(100% - 84px) }
+}
 </style>
 <button hidden id="restoreEcho">Show Echo</button><main><canvas id="stage" aria-label="Echo, the animated SQUARE companion"></canvas>
 <section id="welcome" hidden>
@@ -85,7 +97,7 @@ body.clear{background:transparent}
 const photos=["art/chill.png","art/caring.png","art/playful.png","art/sleepy.png","art/hyper.png"], $=s=>document.querySelector(s),stage=$('#stage'),ctx=stage.getContext('2d'),modes=$('#mode'),dialog=$('#chooser'),bar=$('#worlds'),pause=$('#pause');
 const scenes=[['Chill','#39D6DD','#0065bd','#baffff',0],['Caring','#45D44E','#006d55','#fffdb1',7],['Playful','#F8D32E','#e85a13','#fffed2',6],['Sleepy','#6262FF','#3b168d','#ebdfff',24],['Hyper','#FF4636','#9a1026','#fff4ae',11]];
 const icons='😀 😁 😃 😄 😅 😆 😉 😊 😎 😘 😙 🤩 🤔 😑 😶 🫥 🫡 🤨 😏 😮 🤐 😪 😫 🥱 😴 🙄 🫩 😌 🙃 🫠 ☹️ 🙁 😖 😞 😢 🥶 🤯 😠 🤒 🥳 🫨 🤫 🤭'.split(' '),names='Grin|Beaming|Delighted|Laughing|Phew|Squinting|Wink|Content|Cool|Blown kiss|Kiss|Starry|Thinking|Deadpan|Speechless|Invisible|Salute|Sceptical|Smirk|Amazed|Zipped|Sleepy|Tired|Yawning|Asleep|Eye roll|Exhausted|Relieved|Upside down|Melting|Frown|Uneasy|Frustrated|Downcast|Tearful|Freezing|Mind blown|Angry|Feverish|Party|Shaking|Shush|Giggle'.split('|');
-let c=ctx,W,H,t=0,last=0,m=0,f=7,prev=0,change=-5,faceTime=-5,ox=0,oy=0,tx=0,ty=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,images=photos.map(src=>{let i=new Image;i.onload=()=>draw();i.src=src;return i});
+let c=ctx,W,H,t=0,last=0,m=0,f=7,prev=0,change=-5,faceTime=-5,ox=0,oy=0,tx=0,ty=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,raf=0,images=photos.map(src=>{let i=new Image;i.onload=()=>draw();return i});
 const {sin,cos,PI,min,max,abs}=Math,rand=i=>(sin(i*817.347)*29531%1+1)%1,loop=(v,n=1)=>(v%n+n)%n;
 function box(x,y,w,h,r,col){c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
 function dot(x,y,w,h,col){c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,0,0,PI*2);c.fill()}
@@ -331,6 +343,12 @@ const compact = document.querySelector('#compact');
 const closeEcho = document.querySelector('#hideEcho');
 const restore = document.querySelector('#restoreEcho');
 const standalone = new URLSearchParams(location.search).has('companion');
+document.body.classList.toggle('embed',standalone);
+function loadWorlds() {
+  images.forEach((image, i) => {
+    if (!image.hasAttribute('src')) image.src = photos[i];
+  });
+}
 let idle = false;
 let closed = false;
 
@@ -340,7 +358,7 @@ function setIdle(active) {
   compact.setAttribute('aria-pressed', String(idle));
   compact.textContent = idle ? 'Worlds' : 'Float';
   if (idle) start = Infinity;
-  else start = t + 2.8;
+  else { if (!opening) loadWorlds(); start = t + 2.8; }
   change = -5;
   resize();
 }
@@ -362,6 +380,9 @@ function setClosed(value) {
 }
 
 compact.onclick = () => setIdle(!idle);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', event => {
+  if (event.matches) { paused = true; syncPlayback(); }
+});
 closeEcho.onclick = () => setClosed(true);
 restore.onclick = () => setClosed(false);
 document.addEventListener('visibilitychange', syncPlayback);
@@ -403,7 +424,7 @@ function showWelcome(active){
   opening=active;document.body.classList.toggle('opening',active);
   $w('welcome').hidden=!active;$w('home').hidden=standalone||active;
   panel(false);applyTheme();resize();
-  if(!active){if($w("local").disabled){requestID++;$w("local").disabled=false;$w("result").textContent=""}start=t+2.8;$('#home').focus()}
+  if(!active){if(!idle)loadWorlds();if($w("local").disabled){requestID++;$w("local").disabled=false;$w("result").textContent=""}start=t+2.8;$('#home').focus()}
 }
 $w('enter').onclick=()=>showWelcome(false);
 $w('home').onclick=()=>showWelcome(true);
@@ -448,7 +469,7 @@ const celebrations = ['Halloween','Christmas','New Year','Diwali','Holi','Valent
 const festivalArt = ['art/festivals.png','art/celebrations.png'].map(src=>{
  const image=new Image();
  image.onload=()=>draw();
- image.src=src;
+ if(!standalone)image.src=src;
  return image;
 });
 function showFestival(index){
@@ -572,8 +593,8 @@ function whiteEcho(){
  c.restore()
 }
 atlas.onload=()=>draw();
-atlas.src='art/seasons.png';
-setInterval(()=>{if(opening&&!document.hidden)applyTheme()},60000);
+if(!standalone)atlas.src='art/seasons.png';
+if(!standalone)setInterval(()=>{if(opening&&!document.hidden)applyTheme()},60000);
 
 const layer=document.createElement('canvas'),scratch=layer.getContext('2d');
 function draw(){
