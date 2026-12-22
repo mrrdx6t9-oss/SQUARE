@@ -169,3 +169,15 @@ After Google sign-in, use **Set up Vault profile** in full Windows Echo Tools to
 A protected profile requires unlock and confirmation before editing. Turning protection off requires a separate confirmation. Cancelling or failing passkey creation discards pending edits. The account must still match at save time. Profiles with linked memory keep the original setup restriction. Restore a damaged profile from a trusted backup before editing.
 
 For manual Windows QA use a test account. Cancel mid-setup, resume, preview both voices, save, restart and check /profile. Check refused unlock and declined protection removal preserve the profile. Verify that private details never appear in the Tools panel.
+
+### Part 3.3 — Passkey and auto-lock
+
+In full Windows Echo Tools choose **Passkey & auto-lock**. Close other private terminals first. This opens a new terminal using the connected project and the normal startup unlock. It cannot lock a different terminal, the web account or the PC. Enable protection using /setup before using these commands.
+
+- /lock clears the current screen before cleanup, stops local Eyes and releases the PDF. Unlock is required to continue.
+- /autolock shows the current setting. Use /autolock 1 through /autolock 240 for minutes or /autolock off to disable it.
+- /passkey change uses the original confirmation and memory handling. Enter passkeys only in the private terminal.
+
+The interactive Windows chat prompt checks inactivity while waiting for keys. Typing resets the timer. Expiry discards the unfinished line. This simple prompt supports backspace but does not provide shell history or cursor navigation. Other platforms and redirected input check elapsed time on submission. The timer does not run inside nested prompts or while commands execute. Screen clearing cannot guarantee removal of external terminal logs.
+
+Windows manual QA with an isolated test profile should verify a one-minute idle lock without Enter, typing resets, cancellation, restart with the saved timeout, and passkey change with and without linked memory. Check that the Tools panel receives no profile data.

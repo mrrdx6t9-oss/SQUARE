@@ -139,3 +139,42 @@ def ask_key_or_forgot(email, profile, block=True):
 def ask(email, profile, block=True):
     """Only says yes or no."""
     return _ask(email, profile, block, False)[0] == "ok"
+
+def read_command(prompt, seconds):
+    """Return None on idle expiry. Never leave a background reader at unlock."""
+    import sys
+    if not seconds or sys.platform != "win32" or not sys.stdin.isatty():
+        start = time.monotonic()
+        line = input(prompt)
+        return None if seconds and time.monotonic() - start >= seconds else line
+
+    import msvcrt
+    print(prompt, end="", flush=True)
+    deadline = time.monotonic() + seconds
+    chars = []
+    extended = False
+    while time.monotonic() < deadline:
+        if not msvcrt.kbhit():
+            time.sleep(0.05)
+            continue
+        key = msvcrt.getwch()
+        deadline = time.monotonic() + seconds
+        if extended:
+            extended = False
+        elif key in ("\x00", "\xe0"):
+            extended = True
+        elif key in ("\r", "\n"):
+            print()
+            return "".join(chars)
+        elif key == "\x03":
+            raise KeyboardInterrupt
+        elif key == "\x1a":
+            raise EOFError
+        elif key == "\b":
+            if chars:
+                chars.pop()
+                print("\b \b", end="", flush=True)
+        elif key.isprintable():
+            chars.append(key)
+            print(key, end="", flush=True)
+    return None

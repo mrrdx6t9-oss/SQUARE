@@ -6,7 +6,7 @@
   const pdfNative=native?window.squarePDF:null;
   const names={pdf:'PDF Teacher',time:'Local clock',brain:'Ask Gemini Brain',weather:'Weather',news:'News'};
   const hints={pdf:'Ask about the selected document; use the study shortcuts or write a follow-up.',time:'Shows the device’s current date and time.',brain:'Only this question and the selected mode and mood are sent to your configured Gemini provider, after confirmation.',weather:'The original public weather skill uses the city you enter. Do not enter a private address.',news:'The original public news skill looks up headlines for your optional topic.'};
-  let login=null,setup=null;
+  let login=null,setup=null,security=null;
   let status=null,busy=false,epoch=0,pdfId=null,pdfStarting=false,pdfBusy=false,pdfEpoch=0,pdfName='',pdfTurns=[];
   const pdfSelected=()=>tool.value==='pdf';
   const pdfPanel=$('pdfTeacherControls'),pdfChoose=$('pdfChoose'),pdfEnd=$('pdfEnd'),pdfLog=$('pdfLog'),pdfDocument=$('pdfDocument');
@@ -73,6 +73,7 @@
     cancel.hidden=!busy||!status?.available;
     if(login)login.disabled=busy;
     if(setup)setup.disabled=busy;
+    if(security)security.disabled=busy;
     tool.disabled=connect.disabled=priv.disabled=busy;input.disabled=busy||pdfBusy||pdfStarting;
     if(pdfNative)renderPdf();
   }
@@ -125,8 +126,14 @@
     priv.before(setup);
     setup.onclick=()=>openPrivate('setup');
   }
+  security=native?.vaultSecurity&&priv.ownerDocument?.createElement('button');
+  if(security){
+    security.type='button';security.className='chatQuiet';security.textContent='Passkey & auto-lock';
+    priv.before(security);
+    security.onclick=()=>openPrivate('security');
+  }
   priv.onclick=()=>openPrivate(false);
-  async function openPrivate(action){if(!native||!status?.privateConsole||busy)return;endPdf();busy=true;controls();const token=epoch;try{const r=await (action==='setup'?native.vaultSetup():action?native.vaultLogin():native.openPrivate());if(token===epoch)show(r?.text,!r?.ok);}catch{if(token===epoch)show('Could not open the private terminal.',true);}finally{if(token===epoch){busy=false;controls();}}};
+  async function openPrivate(action){if(!native||!status?.privateConsole||busy)return;endPdf();busy=true;controls();const token=epoch;try{const r=await (action==='security'?native.vaultSecurity():action==='setup'?native.vaultSetup():action?native.vaultLogin():native.openPrivate());if(token===epoch)show(r?.text,!r?.ok);}catch{if(token===epoch)show('Could not open the private terminal.',true);}finally{if(token===epoch){busy=false;controls();}}};
   $('workspaceForm').onsubmit=async e=>{
     e.preventDefault();if(busy)return;const name=tool.value;
     if(name==='pdf'){await askPdf(input.value);return;}

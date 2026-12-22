@@ -22,6 +22,7 @@ class SetupTests(unittest.TestCase):
         stack(patch.object(sys, "path", [str(ROOT), str(ROOT / "vault"), str(ROOT / "brain"), *sys.path]))
         self.login, self.lock, self.memory, llm = Mock(), Mock(), Mock(), Mock()
         self.login.check.return_value = (USER, "")
+        self.lock.read_command.side_effect = lambda prompt, seconds: input(prompt)
         self.lock.ask.return_value = True
         self.lock.ask_key_or_forgot.return_value = ("ok", "dummy")
         self.memory.is_ready.return_value = self.memory.is_enabled.return_value = False
@@ -88,3 +89,61 @@ class SetupTests(unittest.TestCase):
         self.launch()
         self.assertFalse(path.exists())
         self.assertEqual(path.with_suffix(".bad").read_text(), "{")
+
+    def protected(self):
+        self.up.save(USER["email"], dict(self.up.new_profile("Lex"), protect=True, passkey_hash="old"))
+
+    def test_security_entry_and_idle_relock(self):
+        self.protected()
+        self.lock.read_command.side_effect = ["/autolock 241", "/autolock 1", None, "quit"]
+        self.launch(args=["--vault-security"])
+        self.assertEqual(self.lock.ask_key_or_forgot.call_count, 2)
+        self.assertEqual(self.lock.clear_screen.call_count, 3)
+        self.assertEqual(self.lock.read_command.call_args.args[1], 60)
+        self.assertIn("Pending input discarded", self.out.getvalue())
+        self.assertEqual(self.up.get_autolock(self.up.load(USER["email"])[0]), 1)
+
+    def test_failed_timeout_save_keeps_protection(self):
+        self.protected()
+        with patch.object(self.up, "save", side_effect=OSError()):
+            self.launch(["/autolock off", "/autolock"], args=["--vault-security"])
+        self.assertNotIn("Auto-lock: off", self.out.getvalue())
+        self.assertEqual(self.lock.read_command.call_count, 3)
+
+    def test_change_passkey_and_account_mismatch(self):
+        self.protected()
+        self.memory.has_setup.return_value = False
+        self.lock.ask_key.return_value = (True, "dummy-old")
+        self.lock.ask_new_passkey.return_value = "dummy-new"
+        self.login.check.side_effect = [(USER, ""), (USER, ""), (dict(USER,email="other@example.test"), "")]
+        self.launch(["/passkey change"], args=["--vault-security"])
+        self.assertEqual(self.up.load(USER["email"])[0]["passkey_hash"], "old")
+        self.login.check.side_effect = None
+        self.launch(["/passkey change"], args=["--vault-security"])
+        self.assertEqual(self.up.load(USER["email"])[0]["passkey_hash"], "placeholder")
+        self.assertNotIn("dummy-new", self.out.getvalue())
+
+    def test_idle_reader_partial_input_expires_and_typing_resets_timer(self):
+        read = runpy.run_path(str(ROOT / "vault/lock.py"))["read_command"]
+        keyboard = Mock()
+        with patch.dict(sys.modules, msvcrt=keyboard), patch.object(sys, "platform", "win32"), \
+                patch.object(sys, "stdin", Mock(isatty=lambda: True)), patch("time.sleep"):
+            keyboard.kbhit.side_effect = [True, False]
+            keyboard.getwch.return_value = "x"
+            with patch("time.monotonic", side_effect=[0, 1, 1, 2, 11]):
+                self.assertIsNone(read(">", 10))
+            keyboard.kbhit.side_effect = None
+            keyboard.kbhit.return_value = True
+            keyboard.getwch.side_effect = ["a", "\b", "b", "\r"]
+            with patch("time.monotonic", side_effect=[0, 8, 8, 12, 12, 16, 16, 20, 20]):
+                self.assertEqual(read(">", 10), "b")
+
+    def test_retry_delay_persists_across_reloads(self):
+        self.protected()
+        ask = runpy.run_path(str(ROOT / "vault/lock.py"))["ask"]
+        self.up.load.__globals__["_hasher"].verify.return_value = False
+        with patch("getpass.getpass", return_value="dummy") as hidden, patch("time.time", return_value=100):
+            for _ in range(2):
+                self.assertFalse(ask(USER["email"], self.up.load(USER["email"])[0], block=False))
+            self.assertEqual(hidden.call_count, 3)
+            self.assertEqual(self.up.load(USER["email"])[0]["locked_until"], 130)

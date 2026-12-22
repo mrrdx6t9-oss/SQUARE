@@ -3,6 +3,7 @@ param(
   [Parameter(Mandatory=$true)][string]$PythonExe,
   [switch]$VaultLogin,
   [switch]$VaultSetup,
+  [switch]$VaultSecurity,
   [switch]$UseLauncher
 )
 $ErrorActionPreference = 'Stop'
@@ -10,7 +11,8 @@ if (!(Test-Path -LiteralPath (Join-Path $ProjectRoot 'brain\chat.py') -PathType 
 # Arguments are fixed, with the selected trusted project as the working directory.
 $Arguments = @('brain/chat.py')
 if ($UseLauncher) { $Arguments = @('-3', 'brain/chat.py') }
-if ($VaultSetup -and $VaultLogin) { exit 1 }
+if (($VaultSetup -and $VaultLogin) -or ($VaultSecurity -and ($VaultSetup -or $VaultLogin))) { exit 1 }
+if ($VaultSecurity) { $Arguments += '--vault-security' }
 if ($VaultSetup) { $Arguments += '--vault-setup' }
 if ($VaultLogin) { $Arguments += '--vault-login' }
 Start-Process -FilePath $PythonExe -ArgumentList $Arguments -WorkingDirectory $ProjectRoot -WindowStyle Normal | Out-Null
