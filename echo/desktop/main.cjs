@@ -1,0 +1,153 @@
+const {app, BrowserWindow, ipcMain, session, screen, Tray, Menu, nativeImage, protocol, net, shell, globalShortcut} = require('electron');
+const {spawn} = require('node:child_process');
+const {randomUUID} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {classify} = require('./mood.cjs');
+protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
+const ROOT=path.resolve(__dirname,'../web');
+let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
+let cameraTimer, endTimer, readyTimer;
+const win = () => process.platform==='win32';
+const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main.webContents.send('host-status-update',snapshot());};
+const snapshot = () => ({...settings,status,platform:process.platform,active:!!active});
+function persist(){fs.writeFileSync(settingsPath,JSON.stringify({companion:settings.companion,pinned:settings.pinned,position:settings.position}),'utf8');}
+function localPage(w,event){return w && !w.isDestroyed() && event.sender===w.webContents && event.senderFrame?.url?.startsWith('square://app/');}
+function clampBounds(x,y,w,h){
+  const {workArea:a}=screen.getDisplayNearestPoint({x:Math.round(x+w/2),y:Math.round(y+h/2)});
+  return [Math.round(Math.max(a.x,Math.min(x,a.x+a.width-w))),Math.round(Math.max(a.y,Math.min(y,a.y+a.height-h)))];
+}
+function powershell(script,args=[]){
+  return spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',path.join(__dirname,script),...args],{windowsHide:true,stdio:['ignore','pipe','pipe']});
+}
+function stopListener(){const old=listener;listener=null;if(old&&!old.killed)old.kill();}
+function arm(){
+  if(quitting||!settings.enabled||active||listener)return;
+  if(!win()){sendStatus('Wake word requires Windows. Use Test Echo on this device.');return;}
+  sendStatus('Starting local speech recognizer…');
+  const child=listener=powershell('reco.ps1');let buffer='', reported=false;
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data',data=>{if(listener!==child)return;buffer+=data;let lines=buffer.split(/\r?\n/);buffer=lines.pop();for(const line of lines){
+    if(line==='READY'){sendStatus('Listening for “Hey Echo”');}
+    if(line==='WAKE'){stopListener();wake('voice');return;}
+    if(line.startsWith('ERROR:')){reported=true;sendStatus(line.slice(6,180));}
+  }});
+  child.on('error',e=>{if(listener===child){listener=null;sendStatus('Speech recognizer unavailable: '+e.message);}});
+  child.on('exit',()=>{if(listener!==child)return;listener=null;if(!reported)sendStatus('Speech recognizer stopped. Switch listening off and on to retry.');});
+}
+function loadOverlay(){
+  if(overlay&&!overlay.isDestroyed())overlay.destroy();
+  overlayReady=false;
+  overlay=new BrowserWindow({width:340,height:330,frame:false,transparent:true,alwaysOnTop:true,resizable:false,skipTaskbar:true,show:false,hasShadow:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  overlay.setAlwaysOnTop(true,'floating');
+  overlay.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  overlay.webContents.on('will-navigate',e=>e.preventDefault());
+  overlay.on('closed',()=>{overlay=null;overlayReady=false;if(active)finish();});
+  const a=screen.getPrimaryDisplay().workArea;
+  const p=settings.position||{x:a.x+a.width-360,y:a.y+a.height-355};
+  overlay.setPosition(...clampBounds(p.x,p.y,340,330));
+  overlay.loadURL('square://app/echo.html?companion=1&echo='+settings.companion).catch(()=>{if(active)finish();});
+}
+function wake(source){
+  if(quitting||active)return false;
+  if(source==='voice'&&!settings.enabled)return false;
+  stopListener();
+  if(!overlay||overlay.isDestroyed())loadOverlay();
+  active={id:randomUUID(),camera:settings.camera,voice:settings.voice,delivered:false,result:false,source};
+  sendStatus('Echo is active');
+  if(overlayReady)deliverWake();else readyTimer=setTimeout(()=>{if(active&&!active.delivered){finish();sendStatus('Echo could not open. Try again.');}},10000);
+  return true;
+}
+function deliverWake(){
+  if(!active||active.delivered||!overlayReady)return;
+  clearTimeout(readyTimer);active.delivered=true;
+  overlay.showInactive();
+  overlay.webContents.send('echo-event',{type:'wake',id:active.id,overlayGranted:true,camera:active.camera,pinned:settings.pinned});
+  if(active.camera) cameraTimer=setTimeout(()=>receiveResult(null,'Camera timed out'),12000);
+  else receiveResult(null,'Camera disabled');
+  endTimer=setTimeout(()=>finish(),90000);
+}
+function receiveResult(scores,reason){
+  if(!active||active.result)return;
+  active.result=true;clearTimeout(cameraTimer);
+  const mood=classify(scores)||'chill';
+  overlay.webContents.send('echo-event',{type:'mood',id:active.id,mood,reason});
+  sendStatus('Echo active · '+mood);
+  if(win()&&active.voice){speaker=powershell('speak.ps1',['-Companion',settings.companion,'-Mood',mood]);speaker.on('error',()=>{});speaker.on('exit',()=>{speaker=null;});}
+}
+function finish(){
+  if(!active)return;
+  const id=active.id;active=null;drag=null;clearTimeout(cameraTimer);clearTimeout(endTimer);clearTimeout(readyTimer);
+  if(speaker){speaker.kill();speaker=null;}
+  if(overlay&&!overlay.isDestroyed()){overlay.webContents.send('echo-event',{type:'end',id});overlay.hide();}
+  sendStatus(settings.enabled?'Resuming listening…':'Off');arm();
+}
+function createMain(){
+  main=new BrowserWindow({width:1000,height:780,minWidth:380,minHeight:620,show:false,backgroundColor:'#070e20',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  main.webContents.setWindowOpenHandler(({url})=>{
+    // External handoffs are opened in the system browser, never in Electron.
+    try{
+      const u=new URL(url);
+      const supabase=u.hostname.endsWith('.supabase.co');
+      const google=u.hostname==='www.google.com'&&u.pathname==='/search'&&u.searchParams.has('q');
+      const chatgpt=u.hostname==='chatgpt.com'&&u.pathname==='/'&&!u.search;
+      if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(supabase||google||chatgpt))shell.openExternal(u.href).catch(()=>{});
+    }catch{}
+    return {action:'deny'};
+  });
+  main.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('square://app/'))e.preventDefault();});
+  main.on('close',e=>{if(!quitting){e.preventDefault();main.hide();}});
+  main.once('ready-to-show',()=>main.show());main.loadURL('square://app/index.html');
+}
+function configure(data){
+  if(!data||typeof data!=='object')return snapshot();
+  if(typeof data.companion==='string'&&['boy','girl'].includes(data.companion)&&data.companion!==settings.companion){
+    finish();settings.companion=data.companion;persist();loadOverlay();
+  }
+  if(typeof data.voice==='boolean')settings.voice=data.voice;
+  if(typeof data.camera==='boolean'){settings.camera=data.camera;if(active&&!settings.camera)finish();}
+  if(typeof data.enabled==='boolean'){
+    settings.enabled=data.enabled;
+    if(!settings.enabled){stopListener();finish();sendStatus('Off');}else arm();
+  }
+  return snapshot();
+}
+function allowedMedia(w,permission,types){
+  return !!(active?.camera&&!active.result&&overlay&&!overlay.isDestroyed()&&w===overlay.webContents&&permission==='media'&&Array.isArray(types)&&types.length===1&&types[0]==='video');
+}
+const singleInstance=app.requestSingleInstanceLock();
+if(!singleInstance)app.quit();
+app.whenReady().then(()=>{
+  if(!singleInstance)return;
+  settingsPath=path.join(app.getPath('userData'),'echo-settings.json');let saved={};
+  try{saved=JSON.parse(fs.readFileSync(settingsPath,'utf8'));}catch{}
+  settings={companion:saved.companion==='girl'?'girl':'boy',pinned:!!saved.pinned,position:Number.isFinite(saved.position?.x)&&Number.isFinite(saved.position?.y)?saved.position:null,enabled:false,camera:false,voice:true};
+  protocol.handle('square',request=>{
+    const u=new URL(request.url);if(u.host!=='app')return new Response('Forbidden',{status:403});
+    let rel;try{rel=decodeURIComponent(u.pathname).replace(/^\/+/, '')||'index.html';}catch{return new Response('Bad URL',{status:400});}
+    const file=path.resolve(ROOT,rel);if(!file.startsWith(ROOT+path.sep))return new Response('Forbidden',{status:403});
+    return net.fetch(pathToFileURL(file).href);
+  });
+  session.defaultSession.setPermissionRequestHandler((wc,permission,cb,details)=>cb(allowedMedia(wc,permission,details.mediaTypes)));
+  session.defaultSession.setPermissionCheckHandler((wc,permission,_origin,details)=>!!(active?.camera&&!active.result&&overlay&&!overlay.isDestroyed()&&wc===overlay.webContents&&permission==='media'&&details.mediaType==='video'));
+  ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
+  ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
+  ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.on('echo-ready',event=>{if(localPage(overlay,event)){overlayReady=true;deliverWake();}});
+  ipcMain.on('echo-dismiss',(event,id)=>{if(localPage(overlay,event)&&active?.id===id)finish();});
+  ipcMain.on('echo-result',(event,id,scores,reason)=>{if(localPage(overlay,event)&&active?.id===id)receiveResult(scores,typeof reason==='string'?reason.slice(0,90):'');});
+  ipcMain.on('echo-pin',(event,id,value)=>{if(localPage(overlay,event)&&active?.id===id&&typeof value==='boolean'){settings.pinned=value;persist();}});
+  ipcMain.on('echo-drag',(event,id,kind,x,y)=>{
+    if(!localPage(overlay,event)||active?.id!==id||settings.pinned||!Number.isFinite(x)||!Number.isFinite(y))return;
+    if(kind==='start')drag={x,y,base:overlay.getBounds()};
+    if(kind==='move'||kind==='end'){if(!drag)return;const b=drag.base;const [nx,ny]=clampBounds(b.x+x-drag.x,b.y+y-drag.y,b.width,b.height);overlay.setPosition(nx,ny);if(kind==='end'){drag=null;settings.position={x:nx,y:ny};persist();}}
+    if(kind==='cancel'){if(drag){overlay.setPosition(drag.base.x,drag.base.y);drag=null;}}
+  });
+  createMain();loadOverlay();
+  tray=new Tray(nativeImage.createFromPath(path.join(ROOT,'tray.png')).resize({width:32,height:32}));tray.setToolTip('SQUARE · Echo');tray.setContextMenu(Menu.buildFromTemplate([{label:'Open SQUARE',click:()=>main.show()},{label:'Dismiss Echo',click:finish},{label:'Quit',click:()=>app.quit()}]));tray.on('double-click',()=>main.show());
+  globalShortcut.register('CommandOrControl+Shift+E',()=>wake('test'));
+});
+app.on('second-instance',()=>main?.show());
+app.on('before-quit',()=>{quitting=true;stopListener();finish();globalShortcut.unregisterAll();});
+app.on('window-all-closed',()=>{});
