@@ -32,10 +32,17 @@ class Document:
     mime_type: str
 
 
+@dataclass(frozen=True)
+class InlinePDF:
+    """Native Teacher's session-scoped bytes; no Files API resource is created."""
+    data: bytes = field(repr=False)
+    mime_type: str = "application/pdf"
+
+
 class AIProvider(Protocol):
     """Implement this interface to add another explicitly selected provider."""
     def generate(self, messages: list[dict], instruction: str,
-                 document: Document | None = None) -> str: ...
+                 document: Document | InlinePDF | None = None) -> str: ...
     def upload_pdf(self, path: Path) -> Document: ...
     def refresh_document(self, document: Document) -> Document: ...
     def delete_document(self, document: Document) -> None: ...
@@ -123,7 +130,9 @@ class GeminiProvider:
             ]
             if document:
                 latest = contents[-1]
-                pdf_part = types.Part.from_uri(file_uri=document.uri, mime_type=document.mime_type)
+                pdf_part = (types.Part.from_bytes(data=document.data, mime_type=document.mime_type)
+                            if isinstance(document, InlinePDF) else
+                            types.Part.from_uri(file_uri=document.uri, mime_type=document.mime_type))
                 contents[-1] = types.Content(role="user", parts=[pdf_part, *latest.parts])
             result = self._client.models.generate_content(
                 model=self._model, contents=contents,

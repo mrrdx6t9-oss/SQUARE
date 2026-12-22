@@ -52,3 +52,12 @@ contextBridge.exposeInMainWorld('squareEyes', {
   cancel: id => ipcRenderer.invoke('eyes-cancel',id),
   onState: cb => subscribe('eyes-state',cb)
 });
+
+// Native picker and an isolated PDF session. No renderer-supplied paths or bytes.
+contextBridge.exposeInMainWorld('squarePDF', {
+  status: () => ipcRenderer.invoke('pdf-status'),
+  open: () => ipcRenderer.invoke('pdf-open'),
+  ask: (id, request) => ipcRenderer.invoke('pdf-ask', id, request),
+  end: id => ipcRenderer.invoke('pdf-end', id),
+  onReset: cb => subscribe('pdf-reset',cb)
+});

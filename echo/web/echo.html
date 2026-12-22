@@ -163,6 +163,13 @@ body.clear{background:transparent}
     <form id="workspaceForm">
       <label for="workspaceTool">Choose a tool</label>
       <select id="workspaceTool"><option value="time">Local clock</option></select>
+      <div id="pdfTeacherControls" hidden>
+        <h4>PDF Teacher</h4>
+        <p>Choose a PDF up to 10 MiB. Each explicit question sends the document and PDF-only context to your configured Gemini provider. Teacher mode is locked for this tool.</p>
+        <p id="pdfDocument" role="status">No document selected.</p>
+        <div class="workspaceActions"><button id="pdfChoose" type="button">Choose PDF</button><button id="pdfEnd" class="chatQuiet" type="button" hidden>End PDF session</button></div>
+        <div class="pdfPresets"><button type="button" data-pdf-preset="/summary">Summary</button><button type="button" data-pdf-preset="/terms">Key terms</button><button type="button" data-pdf-preset="/quiz">Quiz</button></div>
+      </div>
       <label for="workspaceInput" id="workspaceInputLabel" hidden>Question or city</label>
       <textarea id="workspaceInput" rows="3" maxlength="2000" hidden></textarea>
       <button id="workspaceMic" class="earsMic earsWorkspaceMic" type="button" hidden disabled aria-label="Dictate Workspace input with Ears" aria-pressed="false">Dictate with Ears</button>
@@ -174,6 +181,7 @@ body.clear{background:transparent}
       </div>
     </form>
     <div id="workspaceResult" role="status" aria-live="polite"></div>
+    <div id="pdfLog" role="log" aria-label="PDF Teacher conversation" aria-live="polite" hidden></div>
     <div id="workspacePrivate" hidden>
       <h4>Private account tools</h4>
       <p>Vault, email, calendar, Spotify and files stay in the original local terminal, with its existing unlock and confirmation flow.</p>

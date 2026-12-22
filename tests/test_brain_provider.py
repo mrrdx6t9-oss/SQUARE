@@ -166,6 +166,7 @@ print(result.message)
             self.assertEqual(llm.get_mode(), "teacher")
             llm.get_reply("PDF private marker")
             self.assertIsNotNone(self.fake.calls[-1][2])
+            self.assertNotIn("ordinary question", str(self.fake.calls[-1][0]))
             self.assertEqual(len(llm.export_history()), 2)
             self.assertTrue(llm.clear_pdf())
             self.assertEqual(self.fake.deleted, ["fake-1"])
@@ -214,6 +215,10 @@ print(result.message)
                 self.__dict__.update(kwargs)
 
             @classmethod
+            def from_bytes(cls, **kwargs):
+                return cls(**kwargs)
+
+            @classmethod
             def from_uri(cls, **kwargs):
                 return cls(**kwargs)
 
@@ -250,6 +255,13 @@ print(result.message)
             with self.assertRaisesRegex(providers.ProviderError, "rate-limited") as caught:
                 adapter.generate(messages, "instructions")
             self.assertNotIn("SYNTHETIC_PRIVATE_KEY", str(caught.exception))
+            doc = providers.InlinePDF(b"%PDF-1.4 synthetic")
+            self.assertNotIn("synthetic", repr(doc))
+            self.assertEqual(adapter.generate(messages, "instructions", doc), "sdk reply")
+            part = calls[-1]["contents"][-1].parts[0]
+            self.assertEqual(part.data, doc.data)
+            self.assertEqual(part.mime_type, "application/pdf")
+            self.assertEqual(calls[-1]["contents"][-1].parts[1].text, "question")
 
 
 if __name__ == "__main__":

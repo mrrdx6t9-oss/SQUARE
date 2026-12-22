@@ -131,3 +131,37 @@ question/context. Changing mood never resets the AI conversation. The
 AI transcript records the actual role and mood in RAM. Page reload resets
 source and mood; no preference, cue or AI transcript is added to cloud or
 Vault storage. Live camera and provider/device QA are still required.
+
+## Part 1 Step 5 — PDF Teacher in native Echo
+
+Open Chat → Tools → PDF Teacher. Connect a trusted checkout containing
+Step 5 if the tool is not listed. Choose one local PDF (up to 10 MiB).
+The native picker checks the file's extension, regular-file status, size
+and signature, then asks for consent for the selected snapshot. Selecting
+a PDF makes no provider request. Once you explicitly ask a question or
+choose Summary, Key terms or Quiz, the PDF and bounded PDF-only context
+are passed to the configured Gemini model as inline document input.
+The original `teacher_prompts.py` presets are used; the tool always uses
+Teacher mode and the current independently selected mood. Answers are
+plain text, with requested page references where supported. AI answers,
+page references and quiz grading can be incorrect; check the source PDF.
+
+This path uses the existing provider adapter with inline bytes rather
+than Gemini's Files API, to avoid creating a remote file object that may
+require deletion after an interrupted child process. The smaller native
+limit is deliberate to leave room for encoded input; requests resend
+the document and may take longer or cost more. Provider data handling
+policies still apply. Cancelling cannot recall previously sent data.
+SQUARE keeps only one native PDF session, with no disk copies, no cloud
+chat writes, no account/Vault or ordinary AI context, and no general file
+access or skill execution. End, switch tools/accounts, close/hide chat,
+navigation, timeout or app exit clears local document and dialogue.
+Idle expiration is 15 minutes; use Choose PDF to start a new session.
+
+The original terminal `/pdf`, `/pdf off`, `/summary`, `/terms`, `/quiz`
+still work with its existing Files API upload path and 20 MiB size gate.
+Terminal ordinary and PDF dialogue are now filtered from one another;
+failed/unready remote documents are not attached. The existing best-effort
+remote deletion warning remains, and no provider-wide erasure is claimed.
+Public web Echo has no PDF picker or native PDF bridge. Real model support,
+actual document parsing, page accuracy and Windows UI require live QA.

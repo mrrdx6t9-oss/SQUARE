@@ -17,16 +17,16 @@ async function setup(protocol='square:',signedIn=false){
   const els=new Map(),get=id=>{if(!els.has(id))els.set(id,new Element());return els.get(id);};
   get('brainControls').hidden=true;get('mode').value='Teacher';get('workspacePanel').hidden=true;
   const storage=new Map(signedIn?[]:[['square-guest','1']]),writes=[],asks=[],ends=[],cloud=[];
-  let nextId=0,resolveAsk,reset,authChange,delay=false, startResult=null;
+  let nextId=0,resolveAsk,reset,authChange,delay=false, startResult=null,pdfClears=0;
   const brain={start:async()=>startResult||{ok:true,id:'session-'+(++nextId)},ask:(id,r)=>{asks.push({id,r});return delay?new Promise(res=>resolveAsk=res):Promise.resolve({ok:true,text:'AI answer '+r.text});},end:async id=>{ends.push(id);return true;},onReset:fn=>reset=fn};
   const sb={auth:{onAuthStateChange:fn=>authChange=fn,getSession:async()=>({data:{session:{user:{id:'owner-one'}}}})},from:()=>({select:()=>({eq(){return this;},order(){return this;},limit:async()=>({data:[]})}),insert:async row=>{cloud.push(row);return {};}})};
   const moodState=moods.createState('caring'),modeState=modes.createState('teacher'),suggestions=Array.from({length:3},()=>new Element());
-  const win={EchoMoods:moods,EchoMoodState:moodState,EchoModes:modes,EchoModeState:modeState,squareBrain:brain,EchoChatEngine:{reply:p=>({text:'Offline '+p,route:'local'})},addEventListener(){},confirm:()=>true,supabase:{createClient:()=>sb},SQUARE_CONFIG:{url:'fake',key:'fake'}};
+  const win={closePDFTeacher:()=>pdfClears++,EchoMoods:moods,EchoMoodState:moodState,EchoModes:modes,EchoModeState:modeState,squareBrain:brain,EchoChatEngine:{reply:p=>({text:'Offline '+p,route:'local'})},addEventListener(){},confirm:()=>true,supabase:{createClient:()=>sb},SQUARE_CONFIG:{url:'fake',key:'fake'}};
   const document={hidden:false,documentElement:{dataset:{chatWorld:'Caring · Soft'}},getElementById:get,createElement:()=>new Element(),querySelectorAll:()=>suggestions,addEventListener(){},head:{append:s=>s.onload()}};
   vm.runInNewContext(code,{location:{protocol,search:'?echo=girl'},URLSearchParams,window:win,document,sessionStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>{writes.push([k,v]);storage.set(k,v);},removeItem:k=>storage.delete(k)},crypto:{randomUUID},setTimeout:(fn)=>{fn();return 0;}});
   get('chatToggle').onclick();await flush();await flush();
   async function send(p){get('chatInput').value=p;get('chatForm').onsubmit({preventDefault(){}});await flush();}
-  return {get,moodState,modeState,suggestions,brain,asks,ends,writes,cloud,send,delay:()=>delay=true,resolve:r=>resolveAsk(r),reset:r=>reset(r),authChange:session=>authChange('SIGNED_IN',session),deny:()=>startResult={ok:false,text:'Consent declined'}};
+  return {get,pdfClears:()=>pdfClears,moodState,modeState,suggestions,brain,asks,ends,writes,cloud,send,delay:()=>delay=true,resolve:r=>resolveAsk(r),reset:r=>reset(r),authChange:session=>authChange('SIGNED_IN',session),deny:()=>startResult={ok:false,text:'Consent declined'}};
 }
 test('native AI chat has explicit consent, separate transcript and no guest or cloud storage',async()=>{
   const h=await setup();
@@ -52,7 +52,7 @@ test('signed-in AI never writes to Supabase and account changes clear the native
   const h=await setup('square:',true);
   await h.get('brainToggle').onclick();
   await h.send('private AI question');assert.equal(h.cloud.length,0);
-  h.authChange({user:{id:'owner-two'}});await flush();
+  const prior=h.pdfClears();h.authChange({user:{id:'owner-two'}});await flush();assert.equal(h.pdfClears(),prior+1);
   assert.equal(h.ends.length,1);
   assert.equal(h.get('brainToggle').textContent,'Use AI Brain');
   await h.send('offline account message');assert.equal(h.cloud.length,1);assert.equal(h.cloud[0].user_id,'owner-two');

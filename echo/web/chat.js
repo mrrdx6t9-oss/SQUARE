@@ -97,7 +97,7 @@
   async function loadAccount(user){
     const next=user?.id||null;
     if(ready&&next===account)return;
-    endBrain();
+    endBrain();window.closePDFTeacher?.();
     const token=++version;account=next;ready=false;busy=false;typing.hidden=true;turns=[];render();
     if(!account){guestAllowed=hasGuestFlag();turns=loadGuest();ready=true;setStatus(guestAllowed?'Built-in replies · Guest history stays in this tab':'Built-in replies · This tab only');render();return;}
     guestAllowed=false;setStatus('Loading private history…');

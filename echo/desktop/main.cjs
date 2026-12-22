@@ -8,15 +8,18 @@ const {classify} = require('./mood.cjs');
 const {createWorkspace,validateRequest} = require('./legacy.cjs');
 const {createEars,failure:earsFailure} = require('./ears.cjs');
 const {createBrainSession} = require('./brain-session.cjs');
+const {readPdf}=require('./pdf-file.cjs');
 const legacy=createWorkspace();
 protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
 const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
 let cameraTimer, endTimer, readyTimer;
 let earsPending=false, earsIntent=0, wakePause=false;
-let brainIntent=0, brainConsentPending=false;
+let brainIntent=0, brainConsentPending=false,pdfIntent=0,pdfConsentPending=false;
 const brain=createBrainSession({onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('brain-reset',data);}});
-function resetBrain(message){brainIntent++;return brain.reset(message);}
+const pdf=createBrainSession({pdf:true,timeoutMs:65000,onReset:data=>{if(main&&!main.isDestroyed())main.webContents.send('pdf-reset',data);}});
+function resetPdf(message){pdfIntent++;return pdf.reset(message);}
+function resetBrain(message){brainIntent++;resetPdf(message);return brain.reset(message);}
 const ears=createEars({spawnRecognizer:()=>powershell('dictate.ps1'),onState:state=>{if(main&&!main.isDestroyed())main.webContents.send('ears-state',state);}});
 const win = () => process.platform==='win32';
 const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main.webContents.send('host-status-update',snapshot());};
@@ -211,7 +214,7 @@ app.whenReady().then(()=>{
   ipcMain.handle('brain-status',event=>legacyPage(event)?brain.status(legacy.getRoot()):null);
   ipcMain.handle('brain-start',async event=>{
     if(!legacyPage(event)||quitting)return {ok:false,text:'AI chat is unavailable in this view.'};
-    if(brainConsentPending||brain.status(legacy.getRoot()).active)return {ok:false,text:'End the existing AI session first.'};
+    if(brainConsentPending||pdfConsentPending||pdf.status(legacy.getRoot()).active||brain.status(legacy.getRoot()).active)return {ok:false,text:'End the existing AI session first.'};
     const root=legacy.getRoot();
     if(!brain.status(root).available)return {ok:false,text:'Connect a trusted SQUARE folder containing Brain Step 1 or later in Tools.'};
     brainConsentPending=true;const intent=++brainIntent;
@@ -228,6 +231,31 @@ app.whenReady().then(()=>{
     if(id==null&&brainConsentPending){brainIntent++;return true;}
     return brain.end(id);
   });
+  ipcMain.handle('pdf-status',event=>legacyPage(event)?pdf.status(legacy.getRoot()):null);
+  ipcMain.handle('pdf-open',async(event,...args)=>{
+    if(args.length||!legacyPage(event)||quitting)return {ok:false,text:'PDF Teacher is available only in full desktop Echo.'};
+    const root=legacy.getRoot();
+    if(!pdf.status(root).available)return {ok:false,text:'Connect a trusted SQUARE folder containing Brain Step 5.'};
+    if(pdfConsentPending||brainConsentPending||pdf.status(root).active||brain.status(root).active)return {ok:false,text:'End the existing AI or PDF session first.'};
+    pdfConsentPending=true;const intent=++pdfIntent;
+    const valid=()=>intent===pdfIntent&&!quitting&&legacyPage(event)&&root===legacy.getRoot();
+    try{
+      const picked=await dialog.showOpenDialog(main,{title:'Choose one PDF for Teacher',properties:['openFile'],filters:[{name:'PDF',extensions:['pdf']}]});
+      if(!valid()||picked.canceled||picked.filePaths.length!==1)return {ok:false,text:'PDF selection cancelled.'};
+      const chosen=readPdf(picked.filePaths[0]);if(!chosen.ok)return chosen;
+      const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Enable PDF Teacher'],defaultId:0,cancelId:0,message:'Study this PDF with Gemini?',detail:chosen.name+' · '+(chosen.data.length/1048576).toFixed(2)+' MiB\n\nEach question sends the entire selected PDF, recent PDF-only conversation and selected mood label to your configured Gemini provider. Do not select sensitive documents you cannot share. No file is sent until you ask a question. SQUARE does not create a reusable Gemini Files API upload or save this PDF or chat to Supabase, Vault, or disk. Provider data policies and charges may apply. Closing or cancelling clears the local session, but cannot recall data already sent.'});
+      if(!valid()||decision.response!==1)return {ok:false,text:'PDF Teacher was not started.'};
+      const opened=pdf.open(root,chosen.data);
+      return opened.ok?{...opened,name:chosen.name,size:chosen.data.length}:opened;
+    }catch{return {ok:false,text:'Could not open PDF Teacher.'};}
+    finally{pdfConsentPending=false;}
+  });
+  ipcMain.handle('pdf-ask',(event,id,request)=>legacyPage(event)&&!quitting?pdf.ask(id,request):{ok:false,text:'PDF Teacher is unavailable.',reset:true});
+  ipcMain.handle('pdf-end',(event,id)=>{
+    if(!legacyPage(event))return false;
+    if(id==null&&pdfConsentPending){pdfIntent++;return true;}
+    return pdf.end(id);
+  });
   ipcMain.handle('legacy-status',event=>legacyPage(event)?legacy.status():null);
   ipcMain.handle('legacy-select',async event=>{
     if(!legacyPage(event))return null;
@@ -242,8 +270,9 @@ app.whenReady().then(()=>{
     if(!legacyPage(event))return {ok:false,text:'Workspace is unavailable in this view.'};
     const request=validateRequest(data);if(!request)return {ok:false,text:'Unsupported workspace request.'};
     if(request.kind==='brain'){
+      if(pdfConsentPending||pdf.status(legacy.getRoot()).active)return {ok:false,text:'End PDF Teacher first.'};
       const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Ask Gemini'],defaultId:0,cancelId:0,message:'Send this question to your configured Gemini Brain?',detail:request.text+'\n\nOnly this question plus the selected mode and mood label are sent, including an Eyes-derived label if selected. No Vault or chat history is attached.'});
-      if(decision.response!==1||!legacyPage(event))return {ok:false,text:'Question was not sent.'};
+      if(decision.response!==1||!legacyPage(event)||pdfConsentPending||pdf.status(legacy.getRoot()).active)return {ok:false,text:'Question was not sent.'};
     }
     return legacy.run(request);
   });

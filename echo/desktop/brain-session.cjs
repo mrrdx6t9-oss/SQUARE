@@ -4,6 +4,7 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
 const {projectRoot,choosePython}=require('./legacy.cjs');
+const {validPdf}=require('./pdf-file.cjs');
 const MODES=new Set(['friendly','teacher','pa','opponent']);
 const MOODS=new Set(['chill','caring','playful','sleepy','hyper']);
 const MAX_FRAME=160000, MAX_REPLY=12000;
@@ -19,11 +20,13 @@ function supportedRoot(root){
 }
 function createBrainSession(options={}){
   const spawnFn=options.spawn||spawn,platform=options.platform||process.platform;
-  const script=options.script||path.join(__dirname,'brain_session.py');
+  const pdf=options.pdf===true;
+  const script=options.script||path.join(__dirname,pdf?'pdf_session.py':'brain_session.py');
   const timeoutMs=options.timeoutMs??40000,idleMs=options.idleMs??900000;
   const onReset=options.onReset||(()=>{});
   let active=null;
-  function status(root){return {available:!!supportedRoot(root),active:!!active};}
+  function readyRoot(root){const trusted=supportedRoot(root);if(!trusted)return null;try{return !pdf||['brain/pdf_teacher.py','brain/teacher_prompts.py'].every(f=>fs.statSync(path.join(trusted,f)).isFile())?trusted:null;}catch{return null;}}
+  function status(root){return {available:!!readyRoot(root),active:!!active};}
   function reset(message='AI session ended.'){
     if(!active)return false;
     const s=active;active=null;clearTimeout(s.idle);
@@ -33,11 +36,12 @@ function createBrainSession(options={}){
     return true;
   }
   function idle(s){clearTimeout(s.idle);s.idle=setTimeout(()=>{if(active===s)reset('AI session expired after 15 minutes idle.');},idleMs);s.idle.unref?.();}
-  function open(root){
-    const trusted=supportedRoot(root);
+  function open(root,document=null){
+    const trusted=readyRoot(root);
     if(!trusted)return fail('Connect a trusted SQUARE folder containing Brain Step 1 or later in Tools.');
     if(active)return fail('End the existing AI session first.');
-    const s=active={id:randomUUID(),root:trusted,proc:null,pending:null,buffer:'',idle:null};
+    if(pdf?!validPdf(document):document!==null)return fail('Unsupported document attachment.');
+    const s=active={id:randomUUID(),root:trusted,document,proc:null,pending:null,buffer:'',idle:null};
     idle(s);return {ok:true,id:s.id};
   }
   function end(id){
@@ -74,14 +78,14 @@ function createBrainSession(options={}){
   function ask(id,r){
     const s=active;
     if(!s||id!==s.id)return Promise.resolve(fail('AI session ended. Start a new session.',true));
-    if(!valid(r))return Promise.resolve(fail('Unsupported Brain request.'));
+    if(!valid(r)||(pdf&&r.mode!=='teacher'))return Promise.resolve(fail('Unsupported Brain request.'));
     if(s.pending)return Promise.resolve(fail('A Brain request is already running.'));
     clearTimeout(s.idle);
     return new Promise(resolve=>{
       const request={id:randomUUID(),text:r.text.trim(),mode:r.mode,mood:r.mood};
       const pending=s.pending={id:request.id,resolve,timer:setTimeout(()=>{if(active===s)reset('Brain timed out. Session cleared; start again.');},timeoutMs)};
       if(!s.proc&&!attach(s))return;
-      try{s.proc.stdin.write(JSON.stringify(request)+'\n');}
+      try{if(s.document){request.pdf=s.document.toString('base64');s.document=null;}s.proc.stdin.write(JSON.stringify(request)+'\n');}
       catch{if(active===s&&s.pending===pending)reset('Brain connection failed. Start a new session.');}
     });
   }
