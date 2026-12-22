@@ -151,3 +151,13 @@ Native Echo Chat → Source → Eyes → Adapt once. Each click requires separat
 consent. A bounded ONNX session applies one stable mood and closes. Manual,
 clock, quick MediaPipe samples and the read-only live expression check
 remain independent. No background tracking. See eyes/README.md for rules.
+
+### Part 3.1 — Google sign-in for the original Windows Vault
+
+In full desktop Echo, connect a trusted checkout of this revision in Tools. Install the root requirements.txt in its .venv and place the local Google Desktop OAuth configuration in vault/client_secret.json. Never commit or distribute that file. Close other private terminals before starting.
+
+Choose **Google sign-in · Vault** and confirm. Echo reports only whether it launched the private terminal. Finish Google consent in the system browser (openid, email, profile and Drive app data). The loopback callback waits up to two minutes. Check the result with /whoami in the terminal. A returning protected profile still requires its existing unlock. A new account follows the original setup. Use /login to retry and /logout before switching accounts. Quitting alone leaves the login cached.
+
+The original google_token.json and user.json in %LOCALAPPDATA%/SQUARE are sensitive local files outside passkey protection. Local logout clears the cache without revoking the Google grant. The browser and Supabase sessions are independent. No terminal data, account identity or Google credentials are returned by the launcher.
+
+Windows manual checks with a test account should cover cancelling the native prompt, cancelling Google consent, first login, reopening a protected profile, refusing unlock, local logout and relaunch. Confirm the overlay and web app cannot launch sign-in.

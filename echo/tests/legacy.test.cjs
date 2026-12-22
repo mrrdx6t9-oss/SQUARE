@@ -72,3 +72,24 @@ test('Python adapter also denies direct private requests and oversized input',{s
     const p=spawnSync(launcher,[...prefix,bridge],{cwd:root,input,encoding:'utf8'});assert.equal(p.status,0);assert.equal(JSON.parse(p.stdout).ok,false);
   }
 });
+test('Vault login dispatch is a fixed Windows terminal switch with no renderer output', async(t)=>{
+  const calls=[];
+  const workspace=createWorkspace({root:fixture(t),platform:'win32',spawn:(...args)=>{
+    calls.push(args);const child=new (require('node:events').EventEmitter)();
+    queueMicrotask(()=>child.emit('close',0));return child;
+  }});
+  const result=await workspace.openPrivate(true);
+  assert.equal(result.ok,true);assert.match(result.text,/terminal/);
+  await workspace.openPrivate();
+  const [exe,args,opts]=calls[0];
+  assert.equal(exe,'powershell.exe');assert.equal(opts.shell,false);assert.equal(opts.stdio,'ignore');
+  assert.deepEqual(args,[...calls[1][1],'-VaultLogin']);
+  assert.equal((await createWorkspace({platform:'linux'}).openPrivate(true)).ok,false);
+});
+
+test('offline Vault sign-in and terminal routing', {skip:!pythonAvailable},()=>{
+  const p=spawnSync(launcher,[...prefix,'-S','-m','unittest','discover','-s','tests','-p','test_vault_login.py'],
+    {cwd:path.resolve(__dirname,'../..'),encoding:'utf8',timeout:30000,env:{...process.env,PYTHONUTF8:'1'}});
+  assert.equal(p.status,0,p.stderr);
+  assert.match(p.stderr,/Ran [1-9]/);
+});

@@ -1,7 +1,7 @@
-import inspect
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import requests
@@ -28,11 +28,30 @@ SCOPES = [
 LOGIN_TIMEOUT = 120  # seconds to wait for the browser sign-in
 
 
+def _replace(path, text):
+    # Keep credentials out of partially written files.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=DATA_DIR,
+                                     delete=False) as tmp:
+        try:
+            tmp.write(text)
+        except BaseException:
+            tmp.close()
+            Path(tmp.name).unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def _save(creds, user=None):
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(creds.to_json(), encoding="utf-8")
+    DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    token = creds.to_json()
     if user is not None:
-        USER_FILE.write_text(json.dumps(user), encoding="utf-8")
+        # An interrupted account change must never pair a new token with an old profile.
+        TOKEN_FILE.unlink(missing_ok=True)
+        _replace(USER_FILE, json.dumps(user))
+    _replace(TOKEN_FILE, token)
 
 
 def _load_creds():
@@ -53,9 +72,16 @@ def _fetch_user(creds):
     )
     r.raise_for_status()
     info = r.json()
-    email = info.get("email", "")
+    email = info.get("email")
+    if (info.get("email_verified") is not True or not isinstance(email, str)
+            or not email.strip() or not email.isprintable()):
+        raise ValueError("Verified Google email required")
+    email = email.strip()
     # we keep only the name and email, nothing else from the account
-    return {"name": info.get("name") or email or "friend", "email": email}
+    name = info.get("name")
+    if not isinstance(name, str) or not name.strip() or not name.isprintable():
+        name = email
+    return {"name": name, "email": email}
 
 
 def _browser_signin(prompt):
@@ -64,20 +90,19 @@ def _browser_signin(prompt):
         return None, "Missing vault\\client_secret.json. Ask your lead for it (see the Part 3 setup)."
     try:
         flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_FILE), SCOPES)
-    except Exception as e:
-        return None, f"client_secret.json looks wrong: {e}"
+    except Exception:
+        return None, "Check your local Google Desktop OAuth client configuration."
 
     print(f"Opening your browser for Google sign-in (waiting up to {LOGIN_TIMEOUT // 60} minutes)...")
     kwargs = dict(
-        port=0,
+        host="127.0.0.1", port=0,
         open_browser=True,
         access_type="offline",
         prompt=prompt,
         authorization_prompt_message="If the browser didn't open, paste this link into it:\n{url}",
-        success_message="Login done. You can close this tab and go back to the assistant.",
+        success_message="Return to the private SQUARE terminal to check sign-in.",
     )
-    if "timeout_seconds" in inspect.signature(flow.run_local_server).parameters:
-        kwargs["timeout_seconds"] = LOGIN_TIMEOUT
+    kwargs["timeout_seconds"] = LOGIN_TIMEOUT
     try:
         return flow.run_local_server(**kwargs), ""
     except Exception as e:
@@ -125,6 +150,11 @@ def check():
         return None, "none"
     try:
         saved = json.loads(USER_FILE.read_text(encoding="utf-8"))
+        if not isinstance(saved, dict) or not all(
+            isinstance(saved.get(key), str) and saved[key].strip() and saved[key].isprintable()
+            for key in ("name", "email")
+        ):
+            return None, "none"
     except Exception:
         return None, "none"
     try:
