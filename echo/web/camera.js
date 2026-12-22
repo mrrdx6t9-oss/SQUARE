@@ -1,4 +1,5 @@
 import {FaceLandmarker, FilesetResolver} from './vision/vision_bundle.mjs';
+const cueNames=new Set(["mouthSmileLeft","mouthSmileRight","mouthFrownLeft","mouthFrownRight","browDownLeft","browDownRight"]);
 let epoch=0, currentStream=null, landmarker=null, loading=null;
 function getModel() {
   if(landmarker)return Promise.resolve(landmarker);
@@ -26,12 +27,15 @@ export async function sample() {
       if(video.readyState>=2){
         const result=model.detectForVideo(video,performance.now());
         const categories=result.faceBlendshapes?.[0]?.categories;
-        if(categories){frames++;for(const c of categories)sums[c.categoryName]=(sums[c.categoryName]||0)+c.score;}
+        if(categories){
+          const frame=Object.fromEntries(categories.filter(c=>cueNames.has(c.categoryName)&&Number.isFinite(c.score)&&c.score>=0&&c.score<=1).map(c=>[c.categoryName,c.score]));
+          if(Object.keys(frame).length===cueNames.size){frames++;for(const [name,score] of Object.entries(frame))sums[name]=(sums[name]||0)+score;}
+        }
       }
       await new Promise(resolve=>setTimeout(resolve,140));
     }
     if(id!==epoch)return {scores:null,reason:'Cancelled'};
-    return frames>=3?{scores:Object.fromEntries(Object.entries(sums).map(([k,v])=>[k,v/frames])),reason:'Expression sampled'}:{scores:null,reason:'No clear face · neutral mood'};
-  }catch(e){return {scores:null,reason:e.name==='NotAllowedError'?'Camera permission denied':'Camera unavailable · neutral mood'};}
+    return frames>=3?{scores:Object.fromEntries(Object.entries(sums).map(([k,v])=>[k,v/frames])),reason:'Expression sampled'}:{scores:null,reason:'No clear face'};
+  }catch(e){return {scores:null,reason:e.name==='NotAllowedError'?'Camera permission denied':'Camera unavailable'};}
   finally{video.pause();video.srcObject=null;if(stream)stream.getTracks().forEach(t=>t.stop());if(currentStream===stream)currentStream=null;}
 }

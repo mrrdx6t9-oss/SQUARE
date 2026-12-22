@@ -45,3 +45,10 @@ contextBridge.exposeInMainWorld('squareBrain', {
   end: id => ipcRenderer.invoke('brain-end', id),
   onReset: cb => subscribe('brain-reset', cb)
 });
+
+// Only a mood label or no-cue/cancel status crosses from the local camera wake.
+contextBridge.exposeInMainWorld('squareEyes', {
+  sample: () => ipcRenderer.invoke('eyes-sample'),
+  cancel: id => ipcRenderer.invoke('eyes-cancel',id),
+  onState: cb => subscribe('eyes-state',cb)
+});

@@ -103,3 +103,31 @@ honest manual handoffs; it is not a conversational AI.
 The shared preference lives in the current Echo page only; it does not
 synchronize with an independently launched terminal or persist to Vault.
 No cloud schema or AI consent/storage policy changed.
+
+## Part 1 Step 4 — independent mood and Eyes
+
+Echo Chat and Tools now have a mood selector and a source selector. The
+original five moods are independent of the four roles. Clicking a scene
+mood or choosing a mood in Chat selects Manual and overrides other sources.
+Auto · clock follows the original local-clock hours in `brain/moods.py`
+(05–12 Chill, 12–17 Hyper, 17–22 Playful, otherwise Sleepy).
+
+Eyes is available only in the full native Echo. Opt in to brief camera
+checks on the desktop home screen, then select Eyes in Chat and press
+**Sample Eyes** (or use the existing opted-in wake). The existing MediaPipe
+overlay takes a bounded local sample; its expression cues are approximate,
+not a reliable estimate of a person's feelings. Only a validated mood label
+(Chill, Playful or Caring), or a no-cue/cancel status, reaches full Echo.
+No usable face, denied permission, timeout, stale result or cancellation
+leaves the current mood unchanged. Manual selection always wins. Explicit
+samples finish automatically after a result and can be cancelled by the
+user. This does not introduce continuous camera capture or public web
+camera access. The Python terminal's original Eyes engine remains separate.
+
+Each explicitly sent native AI message or Workspace question uses the
+current mood and original role; no camera data or source metadata is sent
+to the provider, only the selected mood label along with the existing
+question/context. Changing mood never resets the AI conversation. The
+AI transcript records the actual role and mood in RAM. Page reload resets
+source and mood; no preference, cue or AI transcript is added to cloud or
+Vault storage. Live camera and provider/device QA are still required.

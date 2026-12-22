@@ -8,6 +8,9 @@
   const engine=window.EchoChatEngine;
   const modeApi=window.EchoModes;
   const currentMode=()=>modeApi?modeApi.current(window.EchoModeState,$('mode').value):String($('mode').value||'friendly').toLowerCase();
+  const moodApi=window.EchoMoods;
+  const currentMood=()=>moodApi?moodApi.current(window.EchoMoodState,document.documentElement.dataset.chatWorld):(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase();
+  const moodName=id=>moodApi?.labels[id]||id.charAt(0).toUpperCase()+id.slice(1);
   const modeName=id=>modeApi?.definitions[id]?.label||({friendly:'Friendly',teacher:'Teacher',pa:'PA',opponent:'Opponent'}[id]||'Friendly');
   function updateSuggestions(id,definition){
     const buttons=[...document.querySelectorAll('[data-chat-prompt]')];
@@ -74,7 +77,7 @@
     if(!visible.length&&!pending){if(ready)welcome();}
     for(const turn of visible){
       const d=new Date(turn.created_at);
-      log.append(element('div','chatTime',(Number.isNaN(+d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(turn.route==='ai'&&turn.mode?' · '+modeName(turn.mode):'')));
+      log.append(element('div','chatTime',(Number.isNaN(+d)?'':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+(turn.route==='ai'&&turn.mode?' · '+modeName(turn.mode)+(turn.mood?' · '+moodName(turn.mood):''):'')));
       bubble(turn.prompt,'user');bubble(turn.reply,'echo',turn);
     }
     if(pending)bubble(pending,'user');
@@ -152,8 +155,8 @@
     if(!aiSession||aiBusy||aiStarting||busy)return;
     const id=aiSession,token=aiEpoch;
     const request={text:prompt,mode:currentMode(),
-      mood:(document.documentElement.dataset.chatWorld||'Chill').split(' · ')[0].toLowerCase()};
-    input.value='';input.style.height='';aiBusy=true;typing.hidden=false;setStatus('Gemini · replying in '+modeName(request.mode)+' mode…');render(prompt);
+      mood:currentMood()};
+    input.value='';input.style.height='';aiBusy=true;typing.hidden=false;setStatus('Gemini · replying in '+modeName(request.mode)+' · '+moodName(request.mood)+'…');render(prompt);
     try{
       const result=await brain.ask(id,request);
       if(token!==aiEpoch||id!==aiSession)return;
@@ -161,7 +164,7 @@
       if(!result?.ok){
         input.value=prompt;setStatus(result?.text||'Brain could not answer. Try again.',true);return;
       }
-      aiTurns.push({id:uuid(),prompt,reply:result.text,route:'ai',mode:request.mode,created_at:new Date().toISOString()});
+      aiTurns.push({id:uuid(),prompt,reply:result.text,route:'ai',mode:request.mode,mood:request.mood,created_at:new Date().toISOString()});
       aiTurns=aiTurns.slice(-100);
       setStatus('Gemini session · memory only');
     }catch{if(token===aiEpoch)endBrain('Brain disconnected. Start a new AI session.');}
@@ -178,7 +181,7 @@
   async function submit(prompt){
     prompt=String(prompt).trim().slice(0,2000);if(!prompt||!ready||busy||aiStarting||aiBusy)return;
     if(aiSession)return submitBrain(prompt);
-    const token=version, user=account, result=engine.reply(prompt,document.documentElement.dataset.chatWorld||'Chill',currentMode());
+    const token=version, user=account, result=engine.reply(prompt,moodName(currentMood()),currentMode());
     input.value='';input.style.height='';busy=true;typing.hidden=false;render(prompt);
     await new Promise(r=>setTimeout(r,Math.min(650,260+result.text.length*2)));
     if(token!==version)return;

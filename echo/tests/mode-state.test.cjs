@@ -26,7 +26,7 @@ test('both actual markup selectors have the canonical values and script is bundl
  assert.match(fs.readFileSync(path.join(__dirname,'../scripts/build-web.cjs'),'utf8'),/mode-state\.js/);
 });
 test('Workspace sends the shared selection and independent scene mood',async()=>{
- const vm=require('node:vm'),state=modes.createState('teacher'),elements=new Map(),requests=[];
+ const vm=require('node:vm'),state=modes.createState('teacher'),moods=require('../web/mood-state.js'),moodState=moods.createState('hyper'),elements=new Map(),requests=[];
  const get=id=>{
    if(!elements.has(id))elements.set(id,{hidden:false,value:'',options:[],classList:{toggle(){}},
      setAttribute(){},addEventListener(){},focus(){},replaceChildren(...options){this.options=options;}});
@@ -37,10 +37,10 @@ test('Workspace sends the shared selection and independent scene mood',async()=>
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/workspace.js'),'utf8'),{
    document:{getElementById:get,documentElement:{dataset:{chatWorld:'Sleepy · Night'}}},
    location:{protocol:'square:',search:''},URLSearchParams,Option:class{constructor(label,value){this.value=value;}},
-   window:{squareWorkspace:native,EchoModes:modes,EchoModeState:state}
+   window:{squareWorkspace:native,EchoModes:modes,EchoModeState:state,EchoMoods:moods,EchoMoodState:moodState}
  });
  get('workspaceToggle').onclick();await new Promise(resolve=>setImmediate(resolve));
  state.set('opponent');get('workspaceInput').value='challenge';
  await get('workspaceForm').onsubmit({preventDefault(){}});
- assert.equal(requests.length,1);assert.equal(requests[0].mode,'opponent');assert.equal(requests[0].mood,'sleepy');
+ assert.equal(requests.length,1);assert.equal(requests[0].mode,'opponent');assert.equal(requests[0].mood,'hyper');
 });

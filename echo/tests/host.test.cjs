@@ -16,6 +16,8 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     const [main,overlay]=windows;const event=w=>({sender:w.webContents,senderFrame:{url:w.url}});
     const appEvt=event(main), overEvt=event(overlay);
     assert.equal(handlers['host-status'](appEvt).camera,false);
+    assert.equal(handlers['eyes-sample'](appEvt).ok,false);
+    assert.equal(handlers['eyes-sample'](overEvt).ok,false);
     assert.equal(handlers['legacy-status'](appEvt),null);
     assert.equal(handlers['legacy-status'](overEvt),null);
     assert.equal(handlers['ears-status'](appEvt),null);
@@ -27,6 +29,8 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     const echoEvt={sender:main.webContents,senderFrame:{url:'square://app/echo.html?echo=girl'}};
     main.webContents.mainFrame=echoEvt.senderFrame;
     assert.equal(typeof handlers['legacy-status'](echoEvt).available,'boolean');
+    assert.equal(handlers['eyes-sample'](echoEvt).ok,false);
+    assert.match(handlers['eyes-sample'](echoEvt).text,/camera permission/);
     assert.equal(handlers['ears-status'](echoEvt).supported,process.platform==='win32');
     assert.equal(handlers['ears-status']({...echoEvt,senderFrame:{url:echoEvt.senderFrame.url}}),null);
     assert.equal(handlers['legacy-status']({...echoEvt,senderFrame:{url:echoEvt.senderFrame.url}}),null);
@@ -58,6 +62,25 @@ test('desktop host gates wake session, camera, movement and dismissal',async()=>
     assert.equal(permits(main.webContents,['video']),false);assert.equal(permits(overlay.webContents,['audio']),false);assert.equal(permits(overlay.webContents,['video']),true);
     events['echo-result'](overEvt,wake2.id,{mouthSmileLeft:.8,mouthSmileRight:.8},'test');assert.equal(overlay.webContents.sent.filter(e=>e[1].type==='mood').at(-1)[1].mood,'playful');assert.equal(permits(overlay.webContents,['video']),false);
     events['echo-dismiss'](overEvt,wake2.id);assert.equal(overlay.showing,false);
+    // The full desktop may request a single sample using the existing camera permission.
+    const sample=handlers['eyes-sample'](echoEvt);assert.equal(sample.ok,true);
+    assert.equal(handlers['eyes-sample'](echoEvt).ok,false);
+    assert.equal(handlers['eyes-cancel'](overEvt,sample.id),false);
+    assert.equal(handlers['eyes-cancel'](echoEvt,'wrong-id'),false);
+    assert.equal(permits(main.webContents,['video']),false);assert.equal(permits(overlay.webContents,['video']),true);
+    events['echo-result'](overEvt,'stale',{mouthFrownLeft:.8,mouthFrownRight:.8},'ignored');
+    assert.equal(overlay.showing,true);
+    events['echo-result'](overEvt,sample.id,{mouthFrownLeft:.8,mouthFrownRight:.8,privateValue:123},'private reason');
+    assert.equal(overlay.showing,false);assert.equal(permits(overlay.webContents,['video']),false);
+    const cue=main.webContents.sent.filter(e=>e[0]==='eyes-state').at(-1)[1];
+    assert.deepEqual(cue,{phase:'end',id:sample.id,mood:'caring'});
+    const absent=handlers['eyes-sample'](echoEvt);events['echo-result'](overEvt,absent.id,{},'no face');
+    assert.deepEqual(main.webContents.sent.filter(e=>e[0]==='eyes-state').at(-1)[1],{phase:'end',id:absent.id,mood:null});
+    const cancelled=handlers['eyes-sample'](echoEvt);assert.equal(handlers['eyes-cancel'](echoEvt,cancelled.id),true);
+    assert.equal(main.webContents.sent.filter(e=>e[0]==='eyes-state').at(-1)[1].cancelled,true);
+    const navigation=handlers['eyes-sample'](echoEvt);assert.equal(navigation.ok,true);
+    main.webContents.emit('did-start-navigation');assert.equal(overlay.showing,false);
+    assert.equal(permits(overlay.webContents,['video']),false);
     app.emit('before-quit');
   }finally{Module._load=original;fs.rmSync(root,{recursive:true,force:true});}
 });

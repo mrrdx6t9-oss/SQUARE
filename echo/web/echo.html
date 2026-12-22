@@ -124,6 +124,14 @@ body.clear{background:transparent}
     <select id="conversationMode" aria-describedby="conversationModeHint"><option value="friendly">Friendly</option><option value="teacher">Teacher</option><option value="pa">PA</option><option value="opponent">Opponent</option></select>
     <span id="conversationModeHint">Warm, casual conversation</span>
   </div>
+  <div class="chatMoodBar">
+    <label for="conversationMood">Mood</label>
+    <select id="conversationMood"><option value="chill">Chill</option><option value="caring">Caring</option><option value="playful">Playful</option><option value="sleepy">Sleepy</option><option value="hyper">Hyper</option></select>
+    <label for="moodSource" class="moodSourceLabel">Source</label>
+    <select id="moodSource" aria-describedby="moodHint"><option value="manual">Manual</option><option value="clock">Auto · clock</option><option id="eyesSource" value="eyes" hidden disabled>Eyes</option></select>
+    <button id="sampleEyes" class="chatQuiet" type="button" hidden>Sample Eyes</button>
+    <span id="moodHint" role="status">Manual · overrides automatic cues.</span>
+  </div>
   <section id="chatConversation">
   <div id="brainControls" class="brainControls" hidden>
     <button id="brainToggle" class="chatQuiet" type="button" aria-pressed="false">Use AI Brain</button>
@@ -175,6 +183,8 @@ body.clear{background:transparent}
   </section>
 </dialog></main>
 <script src="mode-state.js"></script>
+<script src="mood-state.js"></script>
+<script src="mood-ui.js"></script>
 <script>
 const girl=new URLSearchParams(location.search).get('echo')==='girl';
 const signature=[7,27,11,24,42];
@@ -588,7 +598,7 @@ function desktopEvent(event){
     if(session||event.overlayGranted!==true)return;
     session=event.id;receivedMood=false;locked=!!event.pinned;anchor={x:.5,y:.5};
     document.body.classList.add('summoned');
-    setIdle(true);scene(0);start=Infinity;
+    setIdle(true);moodState.manual('chill');scene(0);start=Infinity;
     setClosed(false);
     if(event.camera&&desktop.result){
       const id=session;showCamera("Camera starting…",true);
@@ -606,7 +616,7 @@ function desktopEvent(event){
   const next=scenes.findIndex(row=>row[0].toLowerCase()===event.mood);
   if(receivedMood&&next===m)return;
   receivedMood=true;cameraModule?.stop();showCamera(event.reason||"Camera off");
-  scene(next);change=paused?-5:t;start=Infinity;
+  moodState.manual(event.mood);change=paused?-5:t;start=Infinity;
 }
 function setIdle(active) {
   if(desktop&&!active)return;
@@ -1025,7 +1035,7 @@ function resize(){cancelDrag();let d=min(devicePixelRatio,1.6);W=stage.clientWid
 function thumbnail(el,i){c=el.getContext('2d');c.clearRect(0,0,100,68);place(50,35,.85);face(i,'#92ecff');c.restore();c=ctx}
 function choose(i){f=i;faceTime=paused?-5:t;thumbnail($('#faces canvas'),f);$('#faces span').textContent=names[f];[...$('#choices').children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));draw()}
 function scene(i){prev=m;m=i;options();change=paused||i===prev?-5:t;[...bar.children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n));choose(girl?signature[i]:scenes[i][4])}
-scenes.forEach(([name],i)=>{let b=document.createElement('button');b.innerHTML='<i></i>'+name;images[i].addEventListener('load',()=>{let a=images[i],thumb=document.createElement('canvas');thumb.width=thumb.height=64;thumb.getContext('2d').drawImage(a,(a.width-a.height)/2,0,a.height,a.height,0,0,64,64);b.firstChild.style.backgroundImage='url('+thumb.toDataURL()+')'});b.onclick=()=>scene(i);bar.append(b)});
+scenes.forEach(([name],i)=>{let b=document.createElement('button');b.innerHTML='<i></i>'+name;images[i].addEventListener('load',()=>{let a=images[i],thumb=document.createElement('canvas');thumb.width=thumb.height=64;thumb.getContext('2d').drawImage(a,(a.width-a.height)/2,0,a.height,a.height,0,0,64,64);b.firstChild.style.backgroundImage='url('+thumb.toDataURL()+')'});b.onclick=()=>moodControls.setManual(scenes[i][0].toLowerCase());bar.append(b)});
 names.forEach((name,i)=>{let b=document.createElement('button');b.title=icons[i]+' '+name;b.setAttribute('aria-label',b.title);b.innerHTML='<canvas width="100" height="68"></canvas>';thumbnail(b.firstChild,i);b.onclick=()=>{choose(i);dialog.close()};$('#choices').append(b)});
 $('#faces').onclick=()=>dialog.showModal();$('#close').onclick=()=>dialog.close();dialog.onclick=e=>{if(e.target===dialog)dialog.close()};hitEcho.onclick=e=>{
   if(!suppressTap||e.detail===0)choose((f+1)%names.length);
@@ -1043,7 +1053,24 @@ modeState.subscribe((id,definition)=>{
 });
 pause.onclick=()=>{paused=!paused;if(opening&&!paused)applyTheme();motion()};window.onresize=resize;window.onpointermove=e=>{tx=e.clientX/W*2-1;ty=e.clientY/H*2-1};window.onkeydown=e=>{if(opening||closed||dialog.open||$('#echoChat').open||e.target===dockEcho||e.target===picker||e.target===modes)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();choose(loop(f+(e.key==='ArrowRight'?1:-1),names.length))}};
 resize();
-scene(location.hash==='#hyper'?4:0);
+const moodState=window.EchoMoods.createState(location.hash==='#hyper'?'hyper':'chill');
+window.EchoMoodState=moodState;
+const nativeEyes=location.protocol==='square:'&&!standalone&&window.self===window.top?window.squareEyes:null;
+$('#eyesSource').hidden=$('#eyesSource').disabled=!nativeEyes;
+const moodControls=window.EchoMoodUI.bind({state:moodState,mood:$('#conversationMood'),source:$('#moodSource'),hint:$('#moodHint'),sample:$('#sampleEyes'),native:nativeEyes});
+let displayedMood=null;
+moodState.subscribe(({mood,source})=>{
+  document.documentElement.dataset.chatMood=mood;
+  document.documentElement.dataset.moodSource=source;
+  if(mood!==displayedMood){displayedMood=mood;scene(scenes.findIndex(row=>row[0].toLowerCase()===mood));}
+});
+if(!standalone){
+  setInterval(()=>moodState.tick(),15000);
+  window.addEventListener('focus',()=>moodState.tick());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)moodState.tick();});
+}
+$('#echoChat').addEventListener('close',()=>moodControls.cancelSample());
+window.addEventListener('pagehide',()=>moodControls.dispose());
 setIdle(standalone);
 showWelcome(opening);
 if(desktop){

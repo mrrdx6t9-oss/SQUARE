@@ -29,3 +29,11 @@ test('all four modes have distinct local greetings without changing handoff or d
  }
  assert.equal(chat.reply('hello','Chill','invalid').text,chat.reply('hello').text);
 });
+
+test('each role has five distinct mood greetings without changing its route',()=>{
+ for(const mode of ['friendly','teacher','pa','opponent']){
+   const results=['Chill','Caring','Playful','Sleepy','Hyper'].map(m=>chat.reply('hello',m,mode));
+   assert.equal(new Set(results.map(r=>r.text)).size,5);
+   assert.ok(results.every(r=>r.route==='local'));
+ }
+});
