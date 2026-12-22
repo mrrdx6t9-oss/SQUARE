@@ -129,8 +129,10 @@ body.clear{background:transparent}
   </div>
   <form id="chatForm" class="chatComposer">
     <textarea id="chatInput" aria-label="Message Echo" placeholder="Message Echo…" maxlength="2000" rows="1" required></textarea>
+    <button id="chatMic" class="earsMic" type="button" hidden disabled aria-label="Dictate message with Ears" title="Dictate a message with Ears" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></button>
     <button id="chatSend" type="submit" aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button>
   </form>
+  <div id="chatEarsStatus" class="earsStatus" role="status" hidden></div>
   <div id="chatStatus" class="chatStatus" role="status">Built-in replies · Local chat</div>
   </section>
   <section id="workspacePanel" hidden>
@@ -145,6 +147,8 @@ body.clear{background:transparent}
       <select id="workspaceTool"><option value="time">Local clock</option></select>
       <label for="workspaceInput" id="workspaceInputLabel" hidden>Question or city</label>
       <textarea id="workspaceInput" rows="3" maxlength="2000" hidden></textarea>
+      <button id="workspaceMic" class="earsMic earsWorkspaceMic" type="button" hidden disabled aria-label="Dictate Workspace input with Ears" aria-pressed="false">Dictate with Ears</button>
+      <div id="workspaceEarsStatus" class="earsStatus" role="status" hidden></div>
       <p id="workspaceHint">Shows the device's current date and time.</p>
       <div class="workspaceActions">
         <button id="workspaceRun" type="submit">Run tool</button>
@@ -1027,5 +1031,5 @@ if(desktop){
   window.addEventListener('pagehide',()=>finishSession(true));
 }
 syncPlayback();
-</script><script src="chat-engine.js"></script><script src="chat.js"></script><script src="workspace.js"></script></html>
+</script><script src="chat-engine.js"></script><script src="chat.js"></script><script src="workspace.js"></script><script src="ears.js"></script></html>
 
