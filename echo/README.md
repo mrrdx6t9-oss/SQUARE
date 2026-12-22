@@ -119,3 +119,17 @@ permission is granted by this feature. Check camera remains face-only.
       and that normal operation resumes. Verify no new chat, mood change,
       files, recordings or external requests arise from the diagnostic.
 - [ ] Check the browser build contains no live diagnostic or local bridge.
+
+## Part 2.5 · Adapt once
+
+In native Chat select Eyes and click Adapt once. Consent applies to one
+local camera session only. A stable cue changes the world and conversation
+mood once, leaving the role alone. Future AI requests can include that
+mood label. There is no camera data, score or source metadata in a request.
+The label is an estimate, not evidence of how you feel. The separate Sample
+Eyes button still uses MediaPipe. Live expression only displays labels.
+
+Windows QA: decline once, then try an authorized session with one person.
+Check that weak evidence, timeout and cancellation leave the mood alone.
+Check automatic closure on a stable cue, immediate Manual and Clock control,
+no stale cue after switching away, unchanged role and camera release.

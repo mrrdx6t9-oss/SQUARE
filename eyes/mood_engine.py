@@ -42,8 +42,17 @@ class MoodEngine:
     """Reads the camera in the background and keeps a smoothed mood.
     Only the mood label is kept. No frames are saved anywhere."""
 
-    def __init__(self):
+    def __init__(self, *, native=False):
         s = load_settings()
+        if native:
+            for key, low, high in (("check_per_second", 1, 4), ("average_seconds", 1, 12),
+                                   ("hold_seconds", 1, 12), ("min_samples", 2, 48),
+                                   ("min_group_probability", .5, 1)):
+                if type(s[key]) not in (float, int) or not low <= s[key] <= high:
+                    raise ValueError("Invalid native smoothing limits")
+            if (type(s["min_samples"]) is not int or s["groups"] != DEFAULTS["groups"]
+                    or s["group_to_mood"] != DEFAULTS["group_to_mood"]):
+                raise ValueError("Invalid native mood mapping")
         self.interval = 1.0 / max(float(s["check_per_second"]), 0.2)
         self.average_seconds = float(s["average_seconds"])
         self.hold_seconds = float(s["hold_seconds"])
@@ -153,6 +162,31 @@ class MoodEngine:
                 self._error = f"Eyes stopped: {e}"
         finally:
             cap.release()
+
+    def live_cue(self, prediction, now):
+        """Single-worker adapter. Never start the background capture for Echo."""
+        if (prediction is None or prediction["label"] == "unsure" or
+                (self._samples and not 0 < now - self._samples[-1][0] <= 3 * self.interval)):
+            self._samples.clear()
+            self._pending = self._group = None
+            self._avg = {}
+            if prediction is None or prediction["label"] == "unsure":
+                return None
+        probs = prediction["probs"]
+        grouped = {g: sum(probs[n] for n in names) for g, names in self.groups.items()}
+        self._samples.append((now, grouped))
+        while self._samples and now - self._samples[0][0] > self.average_seconds:
+            self._samples.popleft()
+        # A tied winner cannot establish a continuous lead.
+        totals = [sum(row[g] for _, row in self._samples) for g in self.groups]
+        if totals.count(max(totals)) > 1:
+            self._pending = None
+            return None
+        self._decide(now)
+        if self._group and self._group == max(self._avg, key=self._avg.get):
+            if self._avg[self._group] >= self.min_prob:
+                return self.group_to_mood[self._group]
+        return None
 
     def _process(self, frame, now):
         boxes = detect_faces(frame)

@@ -54,3 +54,21 @@ test('late sample acknowledgement is cancelled by its original id after leaving 
  assert.deepEqual(cancels,['previous']);assert.equal(state.get(),'hyper');
  notify({phase:'end',id:'previous',mood:'playful'});assert.equal(state.get(),'hyper');
 });
+test('smooth ONNX cue requires Eyes and cannot replace manual, clock or a quick sample',()=>{
+ const s=moods.createState('hyper');
+ assert.equal(s.adapt('chill'),false);
+ s.setSource('clock');assert.equal(s.adapt('playful'),false);
+ s.setSource('eyes');assert.equal(s.adapt('happy'),false);
+ assert.ok(s.adapt('caring'));assert.equal(s.get(),'caring');
+ s.eyes({phase:'start',id:'quick'});assert.equal(s.adapt('playful'),false);
+ s.manual('sleepy');assert.equal(s.adapt('playful'),false);assert.equal(s.get(),'sleepy');
+});
+test('manual override cancels adaptation and invalidates an old result even after reselecting Eyes',async()=>{
+ const state=moods.createState(),source={},mood={},button={};
+ let resolve,stops=0;
+ const sample={ownerDocument:{createElement:()=>button},after:()=>{}};
+ ui.bind({state,source,mood,sample,hint:{},native:{smooth:()=>new Promise(r=>resolve=r),stopSmooth:()=>stops++,onState:()=>{}}});
+ source.value='eyes';source.onchange();const pending=button.onclick();
+ mood.value='hyper';mood.onchange();source.value='eyes';source.onchange();
+ resolve('caring');await pending;assert.equal(stops,1);assert.equal(state.get(),'hyper');
+});
