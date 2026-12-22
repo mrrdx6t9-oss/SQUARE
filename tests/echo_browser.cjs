@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 async function run() {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try {
     const url = pathToFileURL(path.resolve(__dirname, '../avatar/index.html')).href;
     const page = await browser.newPage({offline: true, reducedMotion: 'reduce'});
@@ -46,6 +46,26 @@ async function run() {
     await page.click('#enter');
     await page.click('#home');
     assert(await page.isVisible('#enter'));
+    // Reduced motion starts with a static pose and keeps manual controls usable.
+    await page.evaluate(()=>playRoutine('idle'));
+    await page.click('#custom');
+    await page.click('#routine');
+    assert.equal(await page.evaluate(()=>poseAt(t).state),'asleep');
+    await page.click('#hello');
+    assert.equal(await page.evaluate(()=>poseAt(t).state),'idle');
+    await page.click('#pause');
+    await page.click('#custom');
+    await page.click('#routine');
+    await page.waitForFunction(()=>poseAt(t).state==='yawn');
+    await page.click('#pause');
+    const frozen=await page.evaluate(()=>t);
+    await page.waitForTimeout(120);
+    assert.equal(await page.evaluate(()=>t),frozen);
+    await page.click('#pause');
+    await page.click('#hello');
+    await page.waitForFunction(()=>poseAt(t).state==='stretch');
+    await page.click('#enter');
+    assert.equal(await page.evaluate(()=>opening),false);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
