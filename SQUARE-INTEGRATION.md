@@ -62,3 +62,14 @@ requests now share the same four role definitions. Mode changes affect future
 requests only, preserve active native AI history, and never alter mood.
 Full mood and Eyes integration remains Step 1.4. Mode state is page-local;
 independent terminals keep their own mode. No storage or consent expansion.
+
+### Part 1 Step 4 — shared mood and bounded Eyes cues
+A shared mood state connects the mood-world controls, Chat/Tools and the
+original Brain prompts. Manual overrides clock/Eyes; clock exactly follows
+the Python schedule. The full native UI may opt in to the existing bounded
+local MediaPipe wake sampling and receives only a correlated validated cue
+label or no-cue/cancel status. No continuous capture, public camera access,
+raw frame or score sharing with Brain, or account schema change. Missing
+and stale samples preserve the last selected mood. Existing standalone
+Python Eyes is not restarted or replaced. The synthetic provider and mocked
+IPC tests do not establish physical device or inference accuracy.

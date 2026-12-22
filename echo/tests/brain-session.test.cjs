@@ -94,3 +94,13 @@ test('real Brain switches role instructions within the same session and retains 
   }
   assert.equal((await session.ask(id,{...request('bad'),mode:'caring'})).ok,false);
 });
+
+test('all five mood instructions switch independently of the original role in a real Brain worker',async t=>{
+ const root=fixture(t),session=createBrainSession({timeoutMs:5000});t.after(()=>session.reset());
+ const id=session.open(root).id;await session.ask(id,request('context anchor'));
+ for(const [mood,label] of Object.entries({chill:'Chill',caring:'Caring',playful:'Playful',sleepy:'Sleepy',hyper:'Hyper'})){
+   const result=await session.ask(id,{...request('mode probe '+mood),mood});
+   assert.equal(result.ok,true);assert.match(result.text,/patient teacher/);
+   assert.match(result.text,new RegExp(label+':'));assert.match(result.text,/context anchor/);
+ }
+});

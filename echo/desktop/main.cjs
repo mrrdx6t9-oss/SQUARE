@@ -20,6 +20,9 @@ function resetBrain(message){brainIntent++;return brain.reset(message);}
 const ears=createEars({spawnRecognizer:()=>powershell('dictate.ps1'),onState:state=>{if(main&&!main.isDestroyed())main.webContents.send('ears-state',state);}});
 const win = () => process.platform==='win32';
 const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main.webContents.send('host-status-update',snapshot());};
+const sendEyes = (phase, id, data={}) => {
+  if(main&&!main.isDestroyed())main.webContents.send('eyes-state',{phase,id,...data});
+};
 const snapshot = () => ({...settings,status,platform:process.platform,active:!!active});
 function persist(){fs.writeFileSync(settingsPath,JSON.stringify({companion:settings.companion,pinned:settings.pinned,position:settings.position}),'utf8');}
 function localPage(w,event){return w && !w.isDestroyed() && event.sender===w.webContents && event.senderFrame?.url?.startsWith('square://app/');}
@@ -101,7 +104,8 @@ function wake(source){
   if(source==='voice'&&!settings.enabled)return false;
   stopListener();
   if(!overlay||overlay.isDestroyed())loadOverlay();
-  active={id:randomUUID(),camera:settings.camera,voice:settings.voice,delivered:false,result:false,source};
+  active={id:randomUUID(),camera:settings.camera,voice:source!=='eyes'&&settings.voice,delivered:false,result:false,source};
+  if(active.camera)sendEyes('start',active.id,{requested:source==='eyes'});
   sendStatus('Echo is active');
   if(overlayReady)deliverWake();else readyTimer=setTimeout(()=>{if(active&&!active.delivered){finish();sendStatus('Echo could not open. Try again.');}},10000);
   return true;
@@ -118,18 +122,24 @@ function deliverWake(){
 function receiveResult(scores,reason){
   if(!active||active.result)return;
   active.result=true;clearTimeout(cameraTimer);
-  const mood=classify(scores)||'chill';
+  const cue=active.camera?classify(scores):null;
+  const mood=cue||'chill';
   overlay.webContents.send('echo-event',{type:'mood',id:active.id,mood,reason});
   sendStatus('Echo active · '+mood);
+  if(active.camera)sendEyes('end',active.id,{mood:cue});
+  if(active.source==='eyes'){finish();return;}
   if(win()&&active.voice){speaker=powershell('speak.ps1',['-Companion',settings.companion,'-Mood',mood]);speaker.on('error',()=>{});speaker.on('exit',()=>{speaker=null;});}
 }
 function finish(){
   if(!active)return;
-  const id=active.id;active=null;drag=null;clearTimeout(cameraTimer);clearTimeout(endTimer);clearTimeout(readyTimer);
+  const id=active.id;
+  if(active.camera&&!active.result)sendEyes('end',id,{mood:null,cancelled:true});
+  active=null;drag=null;clearTimeout(cameraTimer);clearTimeout(endTimer);clearTimeout(readyTimer);
   if(speaker){speaker.kill();speaker=null;}
   if(overlay&&!overlay.isDestroyed()){overlay.webContents.send('echo-event',{type:'end',id});overlay.hide();}
   sendStatus(settings.enabled?'Resuming listening…':'Off');arm();
 }
+function cancelRequestedEyes(){if(active?.source==='eyes')finish();}
 function createMain(){
   main=new BrowserWindow({width:1000,height:780,minWidth:380,minHeight:620,show:false,backgroundColor:'#070e20',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   main.webContents.setWindowOpenHandler(({url})=>{
@@ -144,11 +154,11 @@ function createMain(){
     return {action:'deny'};
   });
   main.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('square://app/'))e.preventDefault();});
-  main.webContents.on('did-start-navigation',()=>{cancelEars();resetBrain();});
-  main.webContents.on('render-process-gone',()=>{cancelEars();resetBrain();});
-  main.on('hide',()=>{cancelEars();resetBrain();});
+  main.webContents.on('did-start-navigation',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
+  main.webContents.on('render-process-gone',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
+  main.on('hide',()=>{cancelEars();resetBrain();cancelRequestedEyes();});
   main.on('blur',()=>{if(ears.state().busy)cancelEars();});
-  main.on('close',e=>{cancelEars();resetBrain();if(!quitting){e.preventDefault();main.hide();}});
+  main.on('close',e=>{cancelEars();resetBrain();cancelRequestedEyes();if(!quitting){e.preventDefault();main.hide();}});
   main.once('ready-to-show',()=>main.show());main.loadURL('square://app/index.html');
 }
 function configure(data){
@@ -185,6 +195,16 @@ app.whenReady().then(()=>{
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('eyes-sample',event=>{
+    if(!legacyPage(event)||quitting)return {ok:false,text:'Eyes is available only in full desktop Echo.'};
+    if(!settings.camera)return {ok:false,text:'Enable the optional camera permission on the desktop home screen first.'};
+    if(!wake('eyes'))return {ok:false,text:'Echo is busy. Try again after the current activity ends.'};
+    return {ok:true,id:active.id};
+  });
+  ipcMain.handle('eyes-cancel',(event,id)=>{
+    if(!legacyPage(event)||active?.source!=='eyes'||active.id!==id)return false;
+    finish();return true;
+  });
   ipcMain.handle('ears-status',event=>legacyPage(event)?{supported:win(),...ears.state()}:null);
   ipcMain.handle('ears-start',event=>startEars(event));
   ipcMain.handle('ears-cancel',event=>legacyPage(event)?cancelEars():false);
@@ -196,7 +216,7 @@ app.whenReady().then(()=>{
     if(!brain.status(root).available)return {ok:false,text:'Connect a trusted SQUARE folder containing Brain Step 1 or later in Tools.'};
     brainConsentPending=true;const intent=++brainIntent;
     try{
-      const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Enable Gemini chat'],defaultId:0,cancelId:0,message:'Start a private local Brain session?',detail:'Messages you send in this AI session, up to 12 recent AI turns, and the selected mode and mood are sent to your configured Gemini provider. SQUARE keeps AI chat in local memory only and does not save it to Supabase. The AI provider processes the submitted data under its own service settings. No offline history, Vault, files, or private skills are included. Close the chat, switch accounts, or end the session to clear it. Provider usage or charges may apply.'});
+      const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Enable Gemini chat'],defaultId:0,cancelId:0,message:'Start a private local Brain session?',detail:'Messages you send in this AI session, up to 12 recent AI turns, and the selected mode and mood (including a mood label derived from Eyes if you choose it) are sent to your configured Gemini provider. SQUARE keeps AI chat in local memory only and does not save it to Supabase. The AI provider processes the submitted data under its own service settings. No offline history, Vault, files, or private skills are included. Close the chat, switch accounts, or end the session to clear it. Provider usage or charges may apply.'});
       if(consent.response!==1||intent!==brainIntent||quitting||!legacyPage(event)||root!==legacy.getRoot())return {ok:false,text:'AI session was not started.'};
       return brain.open(root);
     }catch{return {ok:false,text:'Could not start the AI session.'};}
@@ -222,7 +242,7 @@ app.whenReady().then(()=>{
     if(!legacyPage(event))return {ok:false,text:'Workspace is unavailable in this view.'};
     const request=validateRequest(data);if(!request)return {ok:false,text:'Unsupported workspace request.'};
     if(request.kind==='brain'){
-      const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Ask Gemini'],defaultId:0,cancelId:0,message:'Send this question to your configured Gemini Brain?',detail:request.text+'\n\nOnly this question plus the selected mode and mood are sent. No Vault or chat history is attached.'});
+      const decision=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Ask Gemini'],defaultId:0,cancelId:0,message:'Send this question to your configured Gemini Brain?',detail:request.text+'\n\nOnly this question plus the selected mode and mood label are sent, including an Eyes-derived label if selected. No Vault or chat history is attached.'});
       if(decision.response!==1||!legacyPage(event))return {ok:false,text:'Question was not sent.'};
     }
     return legacy.run(request);
@@ -236,7 +256,7 @@ app.whenReady().then(()=>{
   });
   ipcMain.on('echo-ready',event=>{if(localPage(overlay,event)){overlayReady=true;deliverWake();}});
   ipcMain.on('echo-dismiss',(event,id)=>{if(localPage(overlay,event)&&active?.id===id)finish();});
-  ipcMain.on('echo-result',(event,id,scores,reason)=>{if(localPage(overlay,event)&&active?.id===id)receiveResult(scores,typeof reason==='string'?reason.slice(0,90):'');});
+  ipcMain.on('echo-result',(event,id,scores,reason)=>{if(localPage(overlay,event)&&active?.id===id&&active.delivered&&active.camera)receiveResult(scores,typeof reason==='string'?reason.slice(0,90):'');});
   ipcMain.on('echo-pin',(event,id,value)=>{if(localPage(overlay,event)&&active?.id===id&&typeof value==='boolean'){settings.pinned=value;persist();}});
   ipcMain.on('echo-drag',(event,id,kind,x,y)=>{
     if(!localPage(overlay,event)||active?.id!==id||settings.pinned||!Number.isFinite(x)||!Number.isFinite(y))return;
