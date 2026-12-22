@@ -536,7 +536,8 @@ def memory_on(user, prof):
         try:
             up.save(email, prof)
         except OSError as e:
-            print(f"Couldn't save that setting: {e}\n")
+            prof["memory"]["enabled"] = False
+            print("Could not enable memory. Check local storage.")
             mem.lock()
             return
         saved, notes = mem.load(email)
@@ -549,7 +550,7 @@ def memory_on(user, prof):
         return
 
     print("\nMemory lets me remember our chats next time.")
-    print("- I save your chat text (the last 60 messages). PDFs, camera data and passwords are never saved.")
+    print("- I save your chat text (the last 60 messages). Avoid typing secrets into chat.")
     print("- It's encrypted on this PC with a key made from your passkey, then stored in a hidden")
     print("  app folder in YOUR Google Drive. Only this app can see that folder.")
     print("- You'll get a recovery key right after, in case you forget your passkey.")
@@ -583,11 +584,13 @@ def memory_off(prof, user):
         return
     save_memory_now()
     mem.lock()
+    clear_conversation()
     prof["memory"]["enabled"] = False
     try:
         up.save(user["email"], prof)
     except OSError as e:
-        print(f"Couldn't save that setting: {e}")
+        print("Memory stopped for this session only. Could not save the preference.")
+        return
     print("Memory is OFF. What was saved is kept, and /memory on opens it again.\n")
 
 
@@ -601,7 +604,7 @@ def memory_status(user, prof):
     print("On this PC: " + (f"encrypted file, {size} bytes" if size else "nothing saved yet"))
     if mem_ready():
         print(f"Messages in this chat that will be saved: {len(export_history())}")
-    print("In Google Drive: " + mem.drive_status() + "\n")
+    print("In Google Drive: " + mem.drive_status(user["email"]) + "\n")
 
 
 def memory_view():
@@ -646,6 +649,9 @@ def do_memory(arg):
     prof = session["profile"]
     if prof is None or session["user"] is None:
         print("Please /login and finish /setup first.\n")
+        return
+    if session["user"]["email"] != user["email"]:
+        print("Account changed. Reopen the terminal before using memory.")
         return
     if arg == "on":
         memory_on(user, prof)
@@ -1005,7 +1011,13 @@ if greeting:
     print(greeting)
 
 # Fixed Windows launcher entry. Always run startup's existing unlock gate first.
-if sys.argv[1:] == ["--vault-security"]:
+if sys.argv[1:] == ["--vault-memory"]:
+    if is_protected():
+        do_memory("status")
+        print("Use /memory on, /memory off, /memory status or /memory view.")
+    else:
+        print("Sign in and enable passkey protection with /setup before using memory.")
+elif sys.argv[1:] == ["--vault-security"]:
     if is_protected():
         print("Vault protection is ON for this terminal.")
         do_autolock("")

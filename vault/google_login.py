@@ -170,8 +170,8 @@ def check():
         return saved, "offline"  # couldn't reach Google, keep the saved login
 
 
-def get_access_token():
-    """A fresh access token for Drive calls, or None if it isn't available."""
+def get_access_token(expected_email):
+    """Verify the actual Drive credential against the unlocked account."""
     creds = _load_creds()
     if creds is None:
         return None
@@ -181,6 +181,9 @@ def get_access_token():
                 return None
             creds.refresh(Request())
             _save(creds)
+        identity = _fetch_user(creds)
+        if identity["email"].casefold() != expected_email.strip().casefold():
+            return None
         return creds.token
     except Exception:
         return None
