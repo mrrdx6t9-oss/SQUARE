@@ -33,3 +33,7 @@ Open index.html without a hash to start with white Echo. Themes offers a transpa
 The local calendar drives the greeting, seasonal quarter and fixed-date accessories. The hemisphere defaults to a time-zone estimate with a manual override. December through February is winter in the north and summer in the south. The estimate cannot represent every location or local climate. Christmas (Dec 24–25), Halloween (Oct 31), New Year (Dec 31 and Jan 1), Valentine's Day (Feb 14) and Earth Day (Apr 22) follow the device date. Birthday, Diwali and Holi are manual choices. Settings last for this page session.
 
 Weather is optional. The local weather button requests browser geolocation and shares latitude and longitude rounded to one decimal degree with Open-Meteo. The returned current weather code drives a one-time effect. Local files can lack location access. Use HTTPS when hosting. No credentials or location records are stored. The offline effects and date presets work independently. Before commercial deployment, review https://open-meteo.com/en/terms and configure an appropriate service plan.
+
+### Festival backgrounds
+
+In Themes, Occasion selects the matching background and White Echo accessories. Auto follows the device date for the fixed dates above. Choose Seasonal for the usual seasonal background and outfit or None to remove the outfit. A Transparent landscape hides the artwork regardless of occasion. Manual weather takes precedence over ambient festival particles. Holiday scenes apply only to the welcome screen.

@@ -27,3 +27,5 @@ Production credit for the project record — SQUARE by Ritam Bag. Echo artwork a
 ### 5.2 additions
 
 art/seasons.png contains four original landscape illustrations generated with OpenAI for the welcome screen. The same generated-output terms described above apply. White Echo and its accessories are drawn procedurally. The optional weather readout credits Open-Meteo (https://open-meteo.com/). The preview maps current weather codes to visual effects. Weather data is not packaged with the artwork. See https://open-meteo.com/en/terms for attribution and service usage terms.
+
+The two festival artwork sheets, art/festivals.png and art/celebrations.png, were generated for SQUARE with OpenAI. They follow the same generated-output terms as the seasonal artwork. Animated effects are drawn in Canvas.
