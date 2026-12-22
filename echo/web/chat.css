@@ -69,3 +69,13 @@ body:is(.opening,.idle,.embed,.desktop) #chatToggle{display:none!important}
 #workspaceResult.error{color:#ffdbc9}
 #workspaceWebNote{margin-top:18px!important;border-top:1px solid #ffffff25;padding-top:14px}
 @media(max-width:420px){#echoChat .chatTop{gap:8px;padding-inline:11px}#echoChat .chatQuiet{padding-inline:8px}#chatAvatar{width:36px;height:36px}}
+
+/* Explicit local Ears control; hidden on ordinary web or unsupported desktop systems. */
+#echoChat .earsMic{flex:none;min-height:38px;background:#ffffff12;border:1px solid #ffffff30;color:#d7f2fc;border-radius:14px;padding:8px;backdrop-filter:none}
+#echoChat #chatMic{width:39px;display:grid;place-items:center}
+#echoChat .earsWorkspaceMic{align-self:flex-start;padding:8px 12px;font-size:12px}
+#echoChat .earsMic[aria-pressed="true"]{background:#b72b35;color:white;border-color:#ff8f9e}
+#echoChat .earsStatus{padding:6px 16px;color:var(--chat-muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+#echoChat .earsStatus.error{color:#ffcfbd}
+#echoChat .earsStatus.listening{color:#ffc5ce;font-weight:600}
+#workspacePanel .earsStatus{padding:0}

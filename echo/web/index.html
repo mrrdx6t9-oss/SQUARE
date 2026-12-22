@@ -18,7 +18,7 @@ h2{font-size:clamp(19px,4vw,28px);margin:0;letter-spacing:-.04em}button,a{color:
 <section id="choices" hidden><article><img src="boy.webp" alt=""><h2>Echo Boy</h2><button aria-label="Preview Echo Boy voice">▶ Hear voice</button><a href="echo.html?echo=boy">Choose Boy →</a></article>
 <article><img src="girl.webp" alt=""><h2>Echo Girl</h2><button aria-label="Preview Echo Girl voice">▶ Hear voice</button><a href="echo.html?echo=girl">Choose Girl →</a></article></section>
 <div id="desktopPanel" hidden><h2>Hey Echo · desktop</h2><label><input type="checkbox" id="listen"> Enable local microphone wake word</label><label><input type="checkbox" id="cameraConsent"> Allow camera for a brief expression check when Echo wakes</label><label><input type="checkbox" id="voiceConsent" checked> Speak a greeting when summoned</label><p class="notice">Camera processing stays on this device. Frames are never uploaded or stored. Expressions are approximate cues. Microphone and camera permissions reset when SQUARE exits.</p><button type="button" id="testEcho">Test Echo without wake word</button><p id="desktopStatus" role="status">Off</p><small>Keyboard shortcut Ctrl + Shift + E · Echo dismisses after 90 seconds.</small></div>
-<small id="sampleStatus" role="status">Voice samples use your browser’s available voices.</small><small>5.7 · Echo Chat + Workspace · Switch companions in Themes</small></main>
+<small id="sampleStatus" role="status">Voice samples use your browser’s available voices.</small><small>5.8 · Echo Chat + Workspace + Ears · Switch companions in Themes</small></main>
 <script>
 const msg=document.querySelector('#sampleStatus'),s=window.speechSynthesis;
 let current;

@@ -1,4 +1,4 @@
-# SQUARE 5.7 · Echo Chat + Workspace · desktop source preview
+# SQUARE 5.8 · Echo Chat + Workspace + Ears · desktop source preview
 
 ## Run the 5.6 portable build (historical)
 1. Extract the entire Windows ZIP into a normal folder.
@@ -55,3 +55,14 @@ The web deployment runs a local clock and the existing chat handoffs; it does no
 ### Verification
 
 `npm test` includes allowlist, IPC sender gating, a temporary Python fixture with fake Brain and public skills, error redaction, cancellation and oversized request checks. Python-dependent tests skip only if Python cannot be located (install Python for complete desktop verification). The original clock was also exercised against the actual prior SQUARE Python source.
+
+
+## 5.8 Ears (Part 6.1): local voice input
+
+Ears extends the original opt-in **Hey Echo** wake-word listener. In the full Windows Echo window, open Chat and click the microphone icon; in Chat → Tools, choose a text-input tool and click **Dictate with Ears**. Confirm the native microphone prompt, speak one short English phrase, then review or edit the result. Send Chat or Run Tool yourself. The transcript is a draft, never an automatic command, provider request or account action.
+
+The native host uses Windows System.Speech with the installed English desktop recognition engine and dictation grammar. It releases the wake-word listener before acquiring the microphone and resumes it only if it was enabled. A phrase ends on silence or recognition, a 20-second host limit, cancellation, loss of focus, page navigation, closing/hiding the UI or app exit. A stuck microphone process blocks further sessions until restart. The normal wake word remains separately opt-in. Browser microphone permissions remain disabled; voice input is not available in the web preview. No recorded audio files, cloud speech-recognition requests, raw microphone streams, automatic speech-to-provider transmission, or raw OS error messages are exposed. This is local single-utterance transcription, not continuous conversation, speaker identification, non-speech sound or vocal emotion recognition, background monitoring, or multilingual speech support.
+
+Windows requires a usable microphone, Windows desktop microphone permissions and an installed English System.Speech recognition language with dictation support. If unavailable, use the normal text input. A spoken result may be inaccurate; always review it before sending, particularly for account or provider operations.
+
+Tests cover protocol bounds, cancellation, late result rejection, no automatic submission, unsupported web and overlay contexts, native confirmation, exclusive wake-word microphone handoff and restart, plus PowerShell parser validation on Windows CI. Real microphone and recognition accuracy must still be checked on the owner's physical Windows device.

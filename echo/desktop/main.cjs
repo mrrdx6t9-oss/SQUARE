@@ -6,11 +6,14 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {classify} = require('./mood.cjs');
 const {createWorkspace,validateRequest} = require('./legacy.cjs');
+const {createEars,failure:earsFailure} = require('./ears.cjs');
 const legacy=createWorkspace();
 protocol.registerSchemesAsPrivileged([{scheme:'square',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true,stream:true}}]);
 const ROOT=path.resolve(__dirname,'../web');
 let settings, settingsPath, main, overlay, overlayReady=false, tray, listener, speaker, active, drag, quitting=false, status='Off';
 let cameraTimer, endTimer, readyTimer;
+let earsPending=false, earsIntent=0, wakePause=false;
+const ears=createEars({spawnRecognizer:()=>powershell('dictate.ps1'),onState:state=>{if(main&&!main.isDestroyed())main.webContents.send('ears-state',state);}});
 const win = () => process.platform==='win32';
 const sendStatus = message => {status=message; if(main&&!main.isDestroyed())main.webContents.send('host-status-update',snapshot());};
 const snapshot = () => ({...settings,status,platform:process.platform,active:!!active});
@@ -30,7 +33,7 @@ function powershell(script,args=[]){
 }
 function stopListener(){const old=listener;listener=null;if(old&&!old.killed)old.kill();}
 function arm(){
-  if(quitting||!settings.enabled||active||listener)return;
+  if(quitting||!settings.enabled||active||listener||earsPending||wakePause||ears.state().busy||ears.state().blocked)return;
   if(!win()){sendStatus('Wake word requires Windows. Use Test Echo on this device.');return;}
   sendStatus('Starting local speech recognizer…');
   const child=listener=powershell('reco.ps1');let buffer='', reported=false;
@@ -42,6 +45,39 @@ function arm(){
   }});
   child.on('error',e=>{if(listener===child){listener=null;sendStatus('Speech recognizer unavailable: '+e.message);}});
   child.on('exit',()=>{if(listener!==child)return;listener=null;if(!reported)sendStatus('Speech recognizer stopped. Switch listening off and on to retry.');});
+}
+// Release the wake-word recognizer before acquiring the same microphone.
+function pauseWakeForEars(){
+  if(!listener)return Promise.resolve(true);
+  const old=listener;wakePause=true;
+  return new Promise(resolve=>{
+    const timer=setTimeout(()=>resolve(false),2000);
+    old.once('close',()=>{clearTimeout(timer);wakePause=false;resolve(true);arm();});
+    stopListener();
+  });
+}
+function cancelEars(){const pending=earsPending;earsIntent++;return ears.cancel()||pending;}
+async function startEars(event){
+  if(!legacyPage(event)||!win())return earsFailure('unavailable');
+  if(ears.state().blocked)return earsFailure('blocked');
+  if(quitting||active||earsPending||wakePause||ears.state().busy)return earsFailure('busy');
+  earsPending=true;const intent=++earsIntent;
+  try{
+    const consent=await dialog.showMessageBox(main,{type:'question',buttons:['Cancel','Start listening'],defaultId:0,cancelId:0,message:'Use your microphone for one short phrase?',detail:'Ears uses the Windows local speech recognizer. Audio is not recorded to a file or sent to a server. Review the text before sending it to Chat or running a tool. Listening ends when the phrase is recognized, after a timeout, or when cancelled.'});
+    if(consent.response!==1||intent!==earsIntent||quitting||!legacyPage(event))return earsFailure('cancelled');
+    if(!await pauseWakeForEars())return earsFailure('unavailable');
+    if(intent!==earsIntent||quitting||!legacyPage(event))return earsFailure('cancelled');
+    sendStatus('Wake word paused · Ears dictation');
+    return await ears.start();
+  }catch{return earsFailure('unavailable');}
+  finally{
+    earsPending=false;
+    if(!quitting){
+      if(ears.state().blocked)sendStatus('Microphone unavailable · Restart SQUARE');
+      else if(settings.enabled)arm();
+      else sendStatus('Off');
+    }
+  }
 }
 function loadOverlay(){
   if(overlay&&!overlay.isDestroyed())overlay.destroy();
@@ -57,7 +93,7 @@ function loadOverlay(){
   overlay.loadURL('square://app/echo.html?companion=1&echo='+settings.companion).catch(()=>{if(active)finish();});
 }
 function wake(source){
-  if(quitting||active)return false;
+  if(quitting||active||earsPending||wakePause||ears.state().busy||ears.state().blocked)return false;
   if(source==='voice'&&!settings.enabled)return false;
   stopListener();
   if(!overlay||overlay.isDestroyed())loadOverlay();
@@ -104,7 +140,11 @@ function createMain(){
     return {action:'deny'};
   });
   main.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('square://app/'))e.preventDefault();});
-  main.on('close',e=>{if(!quitting){e.preventDefault();main.hide();}});
+  main.webContents.on('did-start-navigation',()=>cancelEars());
+  main.webContents.on('render-process-gone',()=>cancelEars());
+  main.on('hide',()=>cancelEars());
+  main.on('blur',()=>{if(ears.state().busy)cancelEars();});
+  main.on('close',e=>{cancelEars();if(!quitting){e.preventDefault();main.hide();}});
   main.once('ready-to-show',()=>main.show());main.loadURL('square://app/index.html');
 }
 function configure(data){
@@ -141,6 +181,9 @@ app.whenReady().then(()=>{
   ipcMain.handle('host-status',event=>localPage(main,event)?snapshot():null);
   ipcMain.handle('host-configure',(event,data)=>localPage(main,event)?configure(data):null);
   ipcMain.handle('host-test',event=>localPage(main,event)?wake('test'):false);
+  ipcMain.handle('ears-status',event=>legacyPage(event)?{supported:win(),...ears.state()}:null);
+  ipcMain.handle('ears-start',event=>startEars(event));
+  ipcMain.handle('ears-cancel',event=>legacyPage(event)?cancelEars():false);
   ipcMain.handle('legacy-status',event=>legacyPage(event)?legacy.status():null);
   ipcMain.handle('legacy-select',async event=>{
     if(!legacyPage(event))return null;
@@ -181,5 +224,5 @@ app.whenReady().then(()=>{
   globalShortcut.register('CommandOrControl+Shift+E',()=>wake('test'));
 });
 app.on('second-instance',()=>main?.show());
-app.on('before-quit',()=>{quitting=true;legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
+app.on('before-quit',()=>{quitting=true;cancelEars();legacy.cancel();stopListener();finish();globalShortcut.unregisterAll();});
 app.on('window-all-closed',()=>{});

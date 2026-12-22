@@ -27,3 +27,11 @@ contextBridge.exposeInMainWorld('squareWorkspace', {
   cancel: () => ipcRenderer.invoke('legacy-cancel'),
   openPrivate: () => ipcRenderer.invoke('legacy-private')
 });
+
+// Ears: local one-utterance transcription; no audio or automatic commands.
+contextBridge.exposeInMainWorld('squareEars', {
+  status: () => ipcRenderer.invoke('ears-status'),
+  start: () => ipcRenderer.invoke('ears-start'),
+  cancel: () => ipcRenderer.invoke('ears-cancel'),
+  onState: cb => subscribe('ears-state', cb)
+});
