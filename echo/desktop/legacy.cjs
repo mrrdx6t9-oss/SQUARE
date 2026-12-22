@@ -66,16 +66,16 @@ function createWorkspace(options={}){
       proc.stdin.end(JSON.stringify(r));
     });
   }
-  function openPrivate(login=false){
+  function openPrivate(action=false){
     if(!root||platform!=='win32')return Promise.resolve(safe(false,'Private workspace requires the original SQUARE Windows Python project.'));
     const python=choosePython(root,platform);
     // Fixed script and fixed brain/chat.py command. No shell-string interpolation.
     return new Promise(resolve=>{
       let proc;
-      try{proc=spawnFn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-File',path.join(__dirname,'open-legacy.ps1'),'-ProjectRoot',root,'-PythonExe',python.command,...(python.launcher?['-UseLauncher']:[]),...(login===true?['-VaultLogin']:[])],{cwd:root,shell:false,windowsHide:true,stdio:'ignore'});}
+      try{proc=spawnFn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-File',path.join(__dirname,'open-legacy.ps1'),'-ProjectRoot',root,'-PythonExe',python.command,...(python.launcher?['-UseLauncher']:[]),...(action===true?['-VaultLogin']:action==='setup'?['-VaultSetup']:[])],{cwd:root,shell:false,windowsHide:true,stdio:'ignore'});}
       catch{return resolve(safe(false,'Could not open the private terminal.'));}
       proc.on('error',()=>resolve(safe(false,'Could not open the private terminal.')));
-      proc.on('close',code=>resolve(code===0?safe(true,login===true?'Continue Google sign-in or unlock in the private terminal. Check the result there.':'Private SQUARE terminal launched. Unlock the Vault and use the original commands there.'):safe(false,'Could not open the private terminal. Check Python and the original SQUARE setup.')));
+      proc.on('close',code=>resolve(code===0?safe(true,action==='setup'?'Continue Vault profile setup in the private terminal.':action===true?'Continue Google sign-in or unlock in the private terminal. Check the result there.':'Private SQUARE terminal launched. Unlock the Vault and use the original commands there.'):safe(false,'Could not open the private terminal. Check Python and the original SQUARE setup.')));
     });
   }
   return {status,select,run,cancel,openPrivate,getRoot:()=>root};

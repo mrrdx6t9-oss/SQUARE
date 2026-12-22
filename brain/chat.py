@@ -140,7 +140,7 @@ def is_protected():
 def load_profile(email):
     prof, note = up.load(email)
     if note == "damaged":
-        print("Your saved profile file was damaged, so I backed it up and started fresh.")
+        print("Your saved profile is damaged. Restore it before running setup.")
     return prof
 
 
@@ -777,7 +777,10 @@ def do_autolock(arg):
 def do_setup(user):
     if not have_vault():
         return
-    existing = load_profile(user["email"])
+    existing, problem = up.load(user["email"])
+    if problem or (session["profile"] is not None and existing is None):
+        print("Profile unavailable. Restore it before editing.")
+        return
     if existing and isinstance(existing.get("memory"), dict):
         print("Your saved memory is tied to your passkey, so /setup is paused.")
         print("Use /passkey change to change the passkey. To start over completely,")
@@ -791,9 +794,13 @@ def do_setup(user):
         print()
         return
     try:
+        current, note = gl.check()
+        if note or not current or current["email"] != user["email"]:
+            print("Could not confirm the same Google account. Nothing was saved.")
+            return
         up.save(user["email"], prof)
-    except OSError as e:
-        print(f"Couldn't save your profile: {e}\n")
+    except OSError:
+        print("Couldn't save your profile. Check local storage and try again.")
         return
     start_session(user, prof)
     print(f"\nAll set, {prof['name']}! Protection is {'ON' if prof['protect'] else 'OFF'}.")
@@ -988,7 +995,12 @@ if greeting:
     print(greeting)
 
 # Fixed Windows launcher entry. Always run startup's existing unlock gate first.
-if sys.argv[1:] == ["--vault-login"]:
+if sys.argv[1:] == ["--vault-setup"]:
+    if greeting and session["user"]:
+        do_setup(session["user"])
+    else:
+        print("Sign in with /login first. Then use /setup to edit your profile.")
+elif sys.argv[1:] == ["--vault-login"]:
     if greeting:
         do_whoami()
     elif have_vault() and have_login():
@@ -1065,8 +1077,10 @@ try:
                 do_logout()
             elif cmd == "setup":
                 u = need_user()
-                if u:
+                if u and session["user"] and u["email"] == session["user"]["email"]:
                     do_setup(u)
+                elif u:
+                    print("Account changed. Reopen the private terminal before setup.")
             elif cmd == "profile":
                 do_profile()
             elif cmd == "lock":

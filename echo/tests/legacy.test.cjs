@@ -81,6 +81,8 @@ test('Vault login dispatch is a fixed Windows terminal switch with no renderer o
   const result=await workspace.openPrivate(true);
   assert.equal(result.ok,true);assert.match(result.text,/terminal/);
   await workspace.openPrivate();
+  assert.equal((await workspace.openPrivate('setup')).ok,true);
+  assert.deepEqual(calls[2][1],[...calls[1][1],'-VaultSetup']);
   const [exe,args,opts]=calls[0];
   assert.equal(exe,'powershell.exe');assert.equal(opts.shell,false);assert.equal(opts.stdio,'ignore');
   assert.deepEqual(args,[...calls[1][1],'-VaultLogin']);
@@ -88,7 +90,7 @@ test('Vault login dispatch is a fixed Windows terminal switch with no renderer o
 });
 
 test('offline Vault sign-in and terminal routing', {skip:!pythonAvailable},()=>{
-  const p=spawnSync(launcher,[...prefix,'-S','-m','unittest','discover','-s','tests','-p','test_vault_login.py'],
+  const p=spawnSync(launcher,[...prefix,'-S','-m','unittest','discover','-s','tests','-p','test_vault_*.py'],
     {cwd:path.resolve(__dirname,'../..'),encoding:'utf8',timeout:30000,env:{...process.env,PYTHONUTF8:'1'}});
   assert.equal(p.status,0,p.stderr);
   assert.match(p.stderr,/Ran [1-9]/);

@@ -54,8 +54,12 @@ def run(google_name, existing=None):
         if protect:
             passkey_hash = _ask_new_passkey()
             if passkey_hash is None:
-                protect = False
-                print("No passkey was set, so protection stays OFF. Type /setup to try again.")
+                print("Setup cancelled. No changes saved. Type /setup to try again.")
+                return None
+        elif (existing or {}).get("protect"):
+            if not _ask_yes_no("Turn OFF existing passkey protection for this profile?"):
+                print("Setup cancelled. No changes saved.")
+                return None
     except (KeyboardInterrupt, EOFError):
         print("\nSetup cancelled. Nothing was saved.")
         return None
