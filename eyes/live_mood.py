@@ -2,8 +2,12 @@ import time
 
 import cv2
 
-from face_detect import detect_faces, open_camera
-from emotion import crop_face, predict_emotion, CLASSES
+if __package__:
+    from .face_detect import detect_faces, open_camera
+    from .emotion import crop_face, predict_emotion, CLASSES, ensure_ready, ModelError
+else:
+    from face_detect import detect_faces, open_camera
+    from emotion import crop_face, predict_emotion, CLASSES, ensure_ready, ModelError
 
 WINDOW = "Mood test (dev tool) - press q to quit"
 GREEN = (0, 255, 0)
@@ -28,6 +32,11 @@ def draw_bars(frame, probs):
 
 
 def main():
+    try:
+        ensure_ready()
+    except ModelError as exc:
+        print(str(exc))
+        return
     cap = open_camera()
     if cap is None:
         print("Can't open the camera. Close other apps using it and check "
@@ -70,6 +79,8 @@ def main():
                 break
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break  # window closed with the X button
+    except ModelError as exc:
+        print(str(exc))
     finally:
         cap.release()
         cv2.destroyAllWindows()
